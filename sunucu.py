@@ -235,6 +235,7 @@ def record(job, info, base):
              "-headers", headers, "-i", stream["url"], *output, "-n", str(target)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace",
+            creationflags=subprocess.CREATE_NO_WINDOW,  # ffmpeg konsol programı: yoksa siyah pencere açılır
         )
         job["state"] = "recording"
         stopping, problem = False, ""
@@ -261,7 +262,7 @@ def record(job, info, base):
             final = target.with_name(target.name.removesuffix(".mkv") + ".mp4")
             done = subprocess.run(
                 ["ffmpeg", "-v", "error", "-n", "-i", str(target), "-map", "0", "-c", "copy", "-movflags", "+faststart", str(final)],
-                stdin=subprocess.DEVNULL, capture_output=True,
+                stdin=subprocess.DEVNULL, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
             )
             if done.returncode == 0:
                 target.unlink()
