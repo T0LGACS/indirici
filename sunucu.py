@@ -35,6 +35,8 @@ COOKIES = Path(__file__).with_name("cerezler.txt")
 PAGE = Path(__file__).with_name("index.html")
 HERE = Path(__file__).resolve().parent
 REPO = "T0LGACS/indirici"
+# Tarayıcı eklentisi (eklenti/ klasörü): Firefox her POST'tan önce izin sorar (CORS ön isteği)
+EXTENSION_ORIGIN = re.compile(r"(moz|chrome)-extension://[\w-]+")
 BUSY = {"queued", "looking", "downloading", "recording", "photos", "processing", "confirm"}
 
 # shortcut: liste bellekte durur, sunucu kapanınca silinir (dosyalar kalır); kalıcı geçmiş istenirse dosyaya yaz
@@ -480,8 +482,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if origin := self.extension_origin():
+            self.send_header("Access-Control-Allow-Origin", origin)
         self.end_headers()
         self.wfile.write(data)
+
+    def extension_origin(self):
+        # Sadece eklentilere ve sadece "indir" isteğine izin: web siteleri hâlâ hiçbir şey yaptıramaz
+        origin = self.headers.get("Origin", "")
+        return origin if self.path == "/api/jobs" and EXTENSION_ORIGIN.fullmatch(origin) else None
+
+    def do_OPTIONS(self):
+        origin = self.extension_origin()
+        if self.headers.get("Host") not in HOSTS or not origin:
+            return self.reply(403, {"error": "Yasak"})
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Access-Control-Allow-Methods", "POST")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "600")
+        self.end_headers()
 
     def do_GET(self):
         if self.headers.get("Host") not in HOSTS:

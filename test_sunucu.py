@@ -62,4 +62,9 @@ try:
     raise AssertionError("eksik paket kabul edildi")
 except ValueError:
     pass
+# Eklenti izni: sadece eklenti adresleri
+ok = sunucu.EXTENSION_ORIGIN.fullmatch
+assert ok("moz-extension://711796eb-058d-478d-96df-59c68321357d") and ok("chrome-extension://abcdefghijklmnop")
+for bad in ("https://kotu.com", "moz-extension://x.kotu.com", "null", "", "moz-extension://a/b"):
+    assert not ok(bad), bad
 print("tamam")
