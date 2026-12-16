@@ -6,6 +6,11 @@
           "version": "1.9",
           "update_link": "https://raw.githubusercontent.com/T0LGACS/indirici/main/firefox/indirici-1.9.xpi",
           "update_hash": "sha256:54804ad1732bb0a2178d206beb1f89c8099e389c9fca3db8449618323a4f30a7"
+        },
+        {
+          "version": "1.10",
+          "update_link": "https://raw.githubusercontent.com/T0LGACS/indirici/main/firefox/indirici-1.10.xpi",
+          "update_hash": "sha256:5238baa9915af6603529bd531495fb00ce7d5fdcc8a1364a322eb24e4c3c60e1"
         }
       ]
     }
