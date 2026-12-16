@@ -252,7 +252,9 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
   }
   // Sağ tıklanan öğenin gönderisinde bizim düğmemiz varsa: yukarı doğru ilk düğmeli kutu, içinde tek düğme olmalı
   // Gönderinin sınırında durur: düğmesiz bir gönderiden çıkıp başka gönderinin düğmesini almasın
-  const POST = '[aria-posinset], article, [role="article"], [role="dialog"]';
+  // YouTube'daki her video kutusu da bir "gönderi": izleme sayfasında önerilen videoya sağ tık açık videonun düğmesini almasın
+  const POST = '[aria-posinset], article, [role="article"], [role="dialog"], ytd-rich-item-renderer, ytd-compact-video-renderer, '
+    + 'ytd-video-renderer, ytd-grid-video-renderer, ytd-reel-item-renderer, ytd-playlist-video-renderer, yt-lockup-view-model';
   function buttonNear(el) {
     for (let box = el; box && box !== document.body; box = box.parentElement) {
       const found = box.querySelectorAll('.indirici-dugme');
@@ -271,7 +273,11 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
     const at = pinAt(lastRight?.x ?? innerWidth / 2, lastRight?.y ?? innerHeight / 2);
     const button = el && buttonNear(el);
     if (button) return copies.has(button) ? copies.get(button)() : button.click();  // gönderinin kendi menüsü
-    if (web(linkUrl) && isVideoPage(linkUrl)) return Kutu.open(linkUrl, at, 'video');
+    // Link: tarayıcının bildirdiği ya da tıklanan noktanın altındaki (YouTube'da önizleme oynarken
+    // tıklama küçük resmin linkine değil üstteki oynatıcıya gelir; alttaki link yine o noktada)
+    const under = lastRight ? document.elementsFromPoint(lastRight.x, lastRight.y).map(e => e.closest('a[href]')?.href) : [];
+    const link = [linkUrl, ...under].find(u => web(u) && isVideoPage(u) && u !== location.href);
+    if (link) return Kutu.open(link, at, 'video');
     if (mediaType === 'image' && web(srcUrl)) return Kutu.open(srcUrl, at, 'photo');
     if (mediaType === 'video' && web(srcUrl) && !here()) return Kutu.open(srcUrl, at, 'video');  // blob: değil, gerçek dosya
     // Facebook akışındaki video: linki sayfada hiç yok (ne bağlantıda ne üzerine gelince), açmadan bilinemiyor
