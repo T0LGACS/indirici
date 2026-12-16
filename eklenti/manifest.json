@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "İndirici",
-  "version": "1.8",
+  "version": "1.9",
   "description": "Video sayfalarında indirme kutusu gösterir; indirmeyi bilgisayardaki İndirici sitesi yapar.",
   "host_permissions": [
     "http://localhost:8765/*",
@@ -22,7 +22,9 @@
   "permissions": [
     "tabs",
     "cookies",
-    "alarms"
+    "alarms",
+    "activeTab",
+    "scripting"
   ],
   "background": {
     "service_worker": "arka.js",

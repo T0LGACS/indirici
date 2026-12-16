@@ -373,8 +373,20 @@ const Kutu = (() => {
     retry();
   }
 
+  // Eklenti simgesine basıldı: bu sayfada video sayfası sanılmasa da köşe düğmesi ve menü açılsın
+  const summoned = new Set();
+  api.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message?.type !== 'menu') return;
+    reply({ ok: true });  // cevap gelmezse arka plan menü yok sanıp kodu ikinci kez ekler
+    const url = location.href;
+    summoned.add(url);
+    dismissed.delete(url);
+    setFab(url);
+    open(url, fab);
+  });
+
   ask({ type: 'hello' });
-  return { open, hide, setFab, dismissed, listShown };
+  return { open, hide, setFab, dismissed, listShown, summoned };
 })();
 
 // Köşe düğmesi: site düğmesi (dugmeler.js) olmayan video sayfalarında çıkar.
@@ -386,9 +398,10 @@ const Kutu = (() => {
     if (url !== lastUrl) Kutu.hide();  // başka videoya geçildi: açık menü eskisine ait
     lastUrl = url;
     const button = siteButtonShown();  // sitenin kendi satırına düğme eklendiyse köşe düğmesi gereksiz
-    const state = url + button + Kutu.dismissed.has(url);
+    const asked = Kutu.summoned.has(url);
+    const state = url + button + Kutu.dismissed.has(url) + asked;
     if (state === last) return;
     last = state;
-    Kutu.setFab(isVideoPage(url) && !Kutu.dismissed.has(url) && !button ? url : null);
+    Kutu.setFab(((isVideoPage(url) && !button) || asked) && !Kutu.dismissed.has(url) ? url : null);
   }, 700);
 })();

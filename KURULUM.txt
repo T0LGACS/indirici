@@ -72,8 +72,9 @@ TARAYICI EKLENTİSİ (isteğe bağlı)
 YouTube, X, Instagram, TikTok ve Kick'te sitenin Beğen / Paylaş düğmelerinin
 yanına bir indir düğmesi ekler; basınca "Video indir" ve "Sadece ses"
 seçenekleri olan bir menü açılır. Twitch, Facebook gibi diğer sitelerde
-video sayfasında sağ altta yuvarlak bir indir düğmesi çıkar. Video
-sayfası olmayan yerlerde eklenti simgesine basınca o sayfa MP4 olarak iner.
+video sayfasında sağ altta yuvarlak bir indir düğmesi çıkar. Başka
+herhangi bir sitede araç çubuğundaki İndirici simgesine basarsan aynı menü
+o sayfada açılır.
 YouTube'da video bir listedeyse menüde "Listeden video seç" ve "Listeden
 ses seç" de çıkar: listedeki videolar işaretli gelir, istemediklerinin
 işaretini kaldırıp "İndir"e basarsın.

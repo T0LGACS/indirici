@@ -78,10 +78,21 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
   return true;  // cevap sonradan gelecek
 });
 
-// Simgeye basınca: kutu çıkmayan sitelerde de o sayfayı indir
+// Simgeye basınca: o sayfada indirme menüsü açılır. Eklentinin tanımadığı sitelerde menü o an sayfaya eklenir
+// (activeTab: sadece basılan sekmeye, sadece basınca erişir). Eklenemeyen sayfalarda (tarayıcı ayarları, mağaza) eskisi gibi MP4 gönderilir.
 api.action.onClicked.addListener(async tab => {
   // Firefox site izinlerini kullanıcıya bırakıyor ve sadece tıklama anında sorabiliyor; verilmişse soru çıkmaz
   await api.permissions.request({ origins: api.runtime.getManifest().host_permissions }).catch(() => false);
+  const menu = () => api.tabs.sendMessage(tab.id, { type: 'menu' });
+  try {
+    await menu();
+    return;
+  } catch {}  // bu sayfada menü kodu yok
+  try {
+    await api.scripting.executeScript({ target: { tabId: tab.id }, files: ['video.js', 'sayfa.js', 'dugmeler.js'] });
+    await menu();
+    return;
+  } catch {}
   const result = await call('/api/jobs', { url: tab.url, format: 'mp4' });
   api.action.setBadgeBackgroundColor({ color: result.ok ? '#0f7b3a' : '#c4001d', tabId: tab.id });
   api.action.setBadgeText({ text: result.ok ? '✓' : '!', tabId: tab.id });
