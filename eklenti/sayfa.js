@@ -68,6 +68,8 @@ const Kutu = (() => {
     .pill { min-height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--fg); color: var(--bg);
       font: inherit; font-weight: 500; cursor: pointer; }
     .pill.quiet { background: var(--hover); color: var(--fg); }
+    .actions select { min-height: 36px; margin-right: auto; padding: 0 10px; border: 1px solid var(--line); border-radius: 18px;
+      background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }
     .pill:disabled { opacity: .4; cursor: default; }
     .pill:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
     .check:has(input:focus-visible) { outline: 2px solid var(--fg); outline-offset: -2px; }
@@ -263,7 +265,6 @@ const Kutu = (() => {
     choose(job, current);
   }
 
-  // Gönderideki fotoğraflar önizlemeyle gelir, hepsi seçili; dokunulan seçimden çıkar
   // Videonun gerçekten olan kaliteleri; 1080p üstü YouTube'da VP9/AV1 olur, VLC açar ama bazı oynatıcılar açmaz
   async function pickQuality(url) {
     const current = session();
@@ -280,6 +281,7 @@ const Kutu = (() => {
     items[0].focus({ preventScroll: true });
   }
 
+  // Gönderideki fotoğraflar önizlemeyle gelir, hepsi seçili; dokunulan seçimden çıkar
   async function pickPhotos(url) {
     const current = session();
     say('Fotoğraflar yükleniyor...');
@@ -340,20 +342,26 @@ const Kutu = (() => {
     go.onclick = async () => {
       const pick = boxes.flatMap((b, i) => (b.checked ? [i] : []));
       say('Gönderiliyor...');
-      const result = await ask({ type: 'accept', id: job.id, pick });
+      const result = await ask({ type: 'accept', id: job.id, pick,
+        ...(quality.value !== '' ? { quality: Number(quality.value) } : {}) });
       if (!current()) return;
       if (!result.ok) return say(result.error);
       started(current, `${pick.length} ${job.format === 'mp3' ? 'ses' : 'video'} indiriliyor. `);
     };
     const cancel = make('button', { type: 'button', className: 'pill quiet', textContent: 'Vazgeç' });
     cancel.onclick = async () => { await ask({ type: 'cancel', id: job.id }); hide(); };
+    // Videonun kalitesi; yoksa en yakın düşüğü iner (sitedeki seçiciyle aynı)
+    const quality = make('select', { title: 'Kalite' }, ...[['', 'Normal kalite'], ['0', 'En yüksek'], ['4320', '8K'],
+      ['2160', '4K'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p']]
+      .map(([value, textContent]) => make('option', { value, textContent })));
+    quality.setAttribute('aria-label', 'Kalite');
     update();
     show(
       make('label', { className: 'check' }, every,
         make('span', { textContent: `Hepsi (${choices.length}${choices.length >= 500 ? ', ilk 500' : ''})` })),
       make('div', { className: 'items' }, ...choices.map((title, i) =>
         make('label', { className: 'check', title }, boxes[i], make('span', { textContent: `${i + 1}. ${title}` })))),
-      make('div', { className: 'actions' }, cancel, go));
+      make('div', { className: 'actions' }, ...(job.format === 'mp4' ? [quality] : []), cancel, go));
     every.focus({ preventScroll: true });
   }
 

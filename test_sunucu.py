@@ -115,3 +115,13 @@ print("secim tamam")
 
 assert sunucu.video_sort(None)[0] == "vcodec:h264" and sunucu.video_sort(0)[0] == "res" and sunucu.video_sort(2160)[0] == "res:2160"
 print("kalite tamam")
+
+_seen = []
+sunucu.add_job = lambda url, kind, title=None, parent=None, confirmed=False, folder=None, quality=None: _seen.append(quality)
+_job = {"id": 98, "title": "K", "quality": None, "state": "confirm", "format": "mp4", "entries": [("u", "a")]}
+sunucu.accept(_job, [0], 2160)
+assert _seen == [2160], _seen
+_job = {"id": 97, "title": "K", "quality": None, "state": "confirm", "format": "mp4", "entries": [("u", "a")]}
+sunucu.accept(_job, [0], "kotu")
+assert _seen == [2160, None], _seen
+print("liste kalite tamam")

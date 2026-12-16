@@ -52,7 +52,8 @@ async function handle(message, tab) {
     case 'accept':  // listeden seçilenler (sıra numaraları)
     case 'cancel':
       if (!Number.isInteger(message.id)) break;
-      return call(`/api/jobs/${message.id}/${message.type}`, message.type === 'accept' ? { pick: message.pick } : {});
+      return call(`/api/jobs/${message.id}/${message.type}`, message.type === 'accept'
+        ? { pick: message.pick, ...(Number.isInteger(message.quality) ? { quality: message.quality } : {}) } : {});
     case 'cookies': {
       const cookies = await readCookies(message.site, tab);
       if (!cookies.length) return { ok: false, error: `Bu tarayıcıda ${message.site} oturumu yok. Önce o siteye giriş yap.` };

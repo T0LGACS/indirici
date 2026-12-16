@@ -201,8 +201,9 @@ def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, fold
     return job
 
 
-def accept(job, pick=None):
-    """Onay bekleyen listeyi indirir; pick verilirse sadece o sıradaki videoları (0'dan başlar)."""
+def accept(job, pick=None, quality=None):
+    """Onay bekleyen listeyi indirir; pick verilirse sadece o sıradaki videoları (0'dan başlar).
+    quality verilirse (eklentideki seçimden) listenin videoları o kalitede iner."""
     # pop tek seferliktir: düğmeye iki kez basılırsa liste iki kez eklenmez
     entries = job.pop("entries", []) if job["state"] == "confirm" else []
     if isinstance(pick, list):
@@ -210,6 +211,8 @@ def accept(job, pick=None):
         entries = [e for i, e in enumerate(entries) if i in chosen]
         if not entries and job["state"] == "confirm":
             job["state"] = "cancelled"  # hiçbiri seçilmedi
+    if type(quality) is int and 0 <= quality <= 10_000:
+        job["quality"] = quality
     folder = list_folder(job["title"])
     for url, title in entries:
         job["state"] = "list"
@@ -742,7 +745,7 @@ class Handler(BaseHTTPRequestHandler):
                 if target["state"] in ("queued", "confirm"):
                     target["state"] = "cancelled"
         elif match[2] == "accept":
-            accept(job, body.get("pick"))
+            accept(job, body.get("pick"), body.get("quality"))
         elif job["files"] and Path(job["files"][0]).exists():
             threading.Thread(target=show_in_folder, args=(job["files"][0],), daemon=True).start()
         else:
