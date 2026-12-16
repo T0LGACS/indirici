@@ -24,6 +24,7 @@ const Kutu = (() => {
     list: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
     hide: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2M6.3 7.6A17 17 0 0 0 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1',
     down: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14',
+    quality: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
   };
   function icon(name) {
     const svg = document.createElementNS(SVG, 'svg');
@@ -185,6 +186,7 @@ const Kutu = (() => {
         item(MAIN[kind][0], MAIN[kind][1], () => download(url, 'mp4', kind), MAIN[kind][2]),
         // Birden çok fotoğraf: önizlemeli seçim
         ...(['photos', 'mixed'].includes(kind) ? [item('list', 'Seçerek indir', () => pickPhotos(url))] : []),
+        ...(kind === 'video' ? [item('quality', 'Kalite seç', () => pickQuality(url))] : []),
         ...(kind.startsWith('photo') ? [] : [item('audio', 'Sadece ses', () => download(url, 'mp3', 'audio'), 'MP3')])]),
       ...(list ? [
         ...(isListPage ? [] : [make('hr')]),
@@ -233,17 +235,17 @@ const Kutu = (() => {
     if (current()) hide();
   }
 
-  async function download(target, format, kind, pick) {
+  async function download(target, format, kind, pick, quality) {
     const current = session();
     say('Gönderiliyor...');
-    const sent = await ask({ type: 'job', url: target, format, list: false, pick });
+    const sent = await ask({ type: 'job', url: target, format, list: false, pick, quality });
     if (!current()) return;
     if (!sent.ok) return say(sent.error);
     say('İndirme başlıyor... ', siteLink());
     // Site linke bakarken bekle: giriş isterse burada sorabilelim
     const job = await poll(sent.id, current, job => job);
     if (!job || !current()) return;
-    if (job.state === 'error') return failed(job, () => download(target, format, kind, pick));
+    if (job.state === 'error') return failed(job, () => download(target, format, kind, pick, quality));
     if (job.state === 'confirm') return choose(job, current);  // tek video sanılan link liste çıktı
     started(current, { photo: 'Fotoğraf indiriliyor. ', photos: 'Fotoğraflar indiriliyor. ' }[kind] || 'İndiriliyor. ');
   }
@@ -262,6 +264,22 @@ const Kutu = (() => {
   }
 
   // Gönderideki fotoğraflar önizlemeyle gelir, hepsi seçili; dokunulan seçimden çıkar
+  // Videonun gerçekten olan kaliteleri; 1080p üstü YouTube'da VP9/AV1 olur, VLC açar ama bazı oynatıcılar açmaz
+  async function pickQuality(url) {
+    const current = session();
+    say('Kaliteler yükleniyor...');
+    const result = await ask({ type: 'qualities', url });
+    if (!current()) return;
+    if (!result.ok) return say(result.error);
+    const heights = result.data || [];
+    if (!heights.length) return download(url, 'mp4', 'video');
+    const NAMES = { 4320: '8K', 2160: '4K', 1440: '2K', 1080: 'Full HD', 720: 'HD' };
+    const items = heights.map(h => item('video', `${h}p`, () => download(url, 'mp4', 'video', undefined, h),
+      (NAMES[h] || '') + (h > 1080 ? ' · VLC ile aç' : '')));
+    show(...items);
+    items[0].focus({ preventScroll: true });
+  }
+
   async function pickPhotos(url) {
     const current = session();
     say('Fotoğraflar yükleniyor...');

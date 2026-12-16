@@ -30,6 +30,9 @@
   fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   fieldset span { display: grid; place-items: center; min-width: 76px; height: 60px; padding: 0 16px; font-size: 20px; }
   fieldset input:checked + span { background: var(--on-site); color: var(--site); }
+  #quality { height: 64px; padding: 0 12px; border: 2px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 20px; cursor: pointer; }
+  #quality option { color: var(--ink); background: #fff; }
+  #quality[hidden] { display: none; }
   form button { height: 64px; padding: 0 28px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; font: inherit; font-size: 20px; cursor: pointer; }
   #note { min-height: 1.5em; margin: 16px 0 0; }
   :focus-visible, fieldset input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -78,6 +81,16 @@
       <label><input type="radio" name="format" value="mp4" checked><span>MP4 / Foto</span></label>
       <label><input type="radio" name="format" value="mp3"><span>MP3</span></label>
     </fieldset>
+    <select id="quality" name="quality" aria-label="Video kalitesi">
+      <option value="">Normal kalite</option>
+      <option value="0">En yüksek</option>
+      <option value="4320">8K (4320p)</option>
+      <option value="2160">4K (2160p)</option>
+      <option value="1440">1440p</option>
+      <option value="1080">1080p</option>
+      <option value="720">720p</option>
+      <option value="480">480p</option>
+    </select>
     <button>İndir</button>
   </form>
   <p id="note" role="status"></p>
@@ -132,10 +145,11 @@ async function start(text) {
   const links = findLinks(/^https?:/i.test(text.trim()) || !/^[\w-]+(\.[\w-]+)+\//.test(text.trim()) ? text : 'https://' + text.trim());
   if (!links.length) { note.textContent = 'Bunda link yok. Videonun https:// ile başlayan adresini yapıştır.'; return false; }
   const format = new FormData($('form')).get('format');
+  const quality = format === 'mp4' && $('quality').value !== '' ? Number($('quality').value) : null;
   try {
     for (const url of links) {
       const s = paint(url);
-      await post('/api/jobs', { url, format });
+      await post('/api/jobs', { url, format, quality });
       note.textContent = `${s.name} linki algılandı${format === 'mp3' ? ', MP3 olarak inecek' : ''}.`;
     }
     link.value = '';
@@ -153,7 +167,17 @@ $('form').addEventListener('submit', e => { e.preventDefault(); start(link.value
 
 const saved = localStorage.getItem('format');
 if (saved) for (const r of document.getElementsByName('format')) r.checked = r.value === saved;
-$('form').addEventListener('change', e => { if (e.target.name === 'format') localStorage.setItem('format', e.target.value); });
+// Kalite: yoksa en yakın düşüğü iner. Normal = 1080p'ye kadar her yerde açılan H.264; üstü VP9/AV1 olur, VLC açar.
+$('quality').value = localStorage.getItem('quality') || '';
+const qualityShown = () => { $('quality').hidden = new FormData($('form')).get('format') !== 'mp4'; };
+qualityShown();
+$('form').addEventListener('change', e => {
+  if (e.target.name === 'format') { localStorage.setItem('format', e.target.value); qualityShown(); }
+  if (e.target.id === 'quality') {
+    localStorage.setItem('quality', e.target.value);
+    note.textContent = e.target.value === '' ? '' : 'Video bu kalitede ya da varsa en yakın düşüğünde iner. 1080p üstü bazı oynatıcılarda açılmayabilir, VLC hepsini açar.';
+  }
+});
 
 function duration(s) {
   s = Math.round(s);
@@ -200,7 +224,7 @@ function row(job) {
     try {
       const action = e.target.dataset.action;
       if (action === 'pick') return togglePicker(li, job.id);
-      if (action === 'retry') await post('/api/jobs', { url: job.url, format: job.format });
+      if (action === 'retry') await post('/api/jobs', { url: job.url, format: job.format, quality: job.quality });
       else await post(`/api/jobs/${job.id}/${action}`);
       refresh();
     } catch (err) { fail(err); }

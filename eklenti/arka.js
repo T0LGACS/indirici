@@ -37,13 +37,16 @@ async function handle(message, tab) {
       return { ok: true };
     case 'job': {
       const result = await call('/api/jobs', { url: message.url, format: message.format, list: message.list === true,
-        ...(Array.isArray(message.pick) ? { pick: message.pick } : {}) });
+        ...(Array.isArray(message.pick) ? { pick: message.pick } : {}),
+        ...(Number.isInteger(message.quality) ? { quality: message.quality } : {}) });
       return result.ok ? { ok: true, id: result.data.id } : result;
     }
     case 'status': {
       const result = await call('/api/jobs');
       return result.ok ? { ok: true, job: result.data.find(j => j.id === message.id) } : result;
     }
+    case 'qualities':  // videonun inebileceği yükseklikler
+      return call('/api/qualities', { url: message.url });
     case 'media':  // gönderideki fotoğraf ve videolar, önizlemeleriyle
       return call('/api/media', { url: message.url });
     case 'accept':  // listeden seçilenler (sıra numaraları)

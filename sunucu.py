@@ -186,7 +186,7 @@ def list_folder(title):
     return str(OUT / name)
 
 
-def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, folder=None):
+def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, folder=None, quality=None):
     job = {
         "id": next(ids), "parent": parent, "url": url, "format": kind, "state": "queued",
         "title": title, "percent": 0, "speed": None, "eta": None, "seconds": 0, "bytes": 0,
@@ -194,6 +194,7 @@ def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, fold
         "cookie_site": site_of(url), "used_cookies": False,
         "pick": pick,  # gönderideki fotoğraflardan seçilenler (1'den başlar), None ise hepsi
         "folder": folder or str(OUT),  # dosyaların ineceği yer
+        "quality": quality,  # None: 1080p'ye kadar her yerde açılan H.264; 0: en yüksek; sayı: en fazla o yükseklik
     }
     jobs[job["id"]] = job
     pool.submit(run, job)
@@ -212,7 +213,7 @@ def accept(job, pick=None):
     folder = list_folder(job["title"])
     for url, title in entries:
         job["state"] = "list"
-        add_job(url, job["format"], title, job["id"], folder=folder)
+        add_job(url, job["format"], title, job["id"], folder=folder, quality=job["quality"])
 
 
 def record(job, info, base):
@@ -314,6 +315,25 @@ def gallery(job, temp, cookies=None):
             target = Path(job["folder"]) / file.name
             os.replace(file, target)
             job["files"].append(str(target))
+
+
+def video_sort(quality):
+    """yt-dlp sıralaması. Kalite seçilince önce çözünürlük gelir (1080p üstü VP9/AV1 olur), aynı çözünürlükte H.264 seçilir."""
+    if quality is None:
+        return ["vcodec:h264", "res:1080", "acodec:aac"]
+    return ["res" if quality == 0 else f"res:{quality}", "vcodec:h264", "acodec:aac"]
+
+
+def qualities(url):
+    """Videonun inebileceği yükseklikler, büyükten küçüğe: [2160, 1440, 1080, ...]"""
+    with tempfile.TemporaryDirectory() as folder:
+        cookies = str(shutil.copy(source, Path(folder) / "c.txt")) if (source := cookie_file(url)) else None
+        options = {"quiet": True, "no_warnings": True, "noplaylist": True, "cookiefile": cookies}
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(url, download=False) or {}
+    if info.get("_type") == "playlist" or info.get("is_live"):
+        return []
+    return sorted({f["height"] for f in info.get("formats") or [] if f.get("height") and f.get("vcodec") not in (None, "none")}, reverse=True)
 
 
 def media_list(url):
@@ -423,7 +443,7 @@ def run(job):
         ]
     else:
         # H.264 her oynatıcıda açılır, o yüzden çözünürlükten önce gelir
-        options["format_sort"] = ["vcodec:h264", "res:1080", "acodec:aac"]
+        options["format_sort"] = video_sort(job["quality"])
         options["merge_output_format"] = "mp4"
         options["postprocessors"] = [{"key": "FFmpegVideoRemuxer", "preferedformat": "m4a>m4a/mp3>mp3/opus>opus/mp4"}]
 
@@ -602,7 +622,7 @@ class Handler(BaseHTTPRequestHandler):
     def extension_origin(self):
         # Sadece eklentilere ve sadece "indir" isteğine izin: web siteleri hâlâ hiçbir şey yaptıramaz
         origin = self.headers.get("Origin", "")
-        allowed = self.path in ("/api/jobs", "/api/cookies", "/api/media") or re.fullmatch(r"/api/jobs/\d+/(accept|cancel)", self.path)
+        allowed = self.path in ("/api/jobs", "/api/cookies", "/api/media", "/api/qualities") or re.fullmatch(r"/api/jobs/\d+/(accept|cancel)", self.path)
         return origin if allowed and EXTENSION_ORIGIN.fullmatch(origin) else None
 
     def do_OPTIONS(self):
@@ -651,8 +671,20 @@ class Handler(BaseHTTPRequestHandler):
             pick = body.get("pick")
             if pick is not None and not (isinstance(pick, list) and pick and all(type(i) is int and 0 < i <= PHOTO_LIMIT for i in pick)):
                 return self.reply(400, {"error": "Geçersiz seçim"})
-            job = add_job(body["url"], body["format"], confirmed=body.get("list") is True, pick=sorted(set(pick)) if pick else None)
+            quality = body.get("quality")
+            if quality is not None and not (type(quality) is int and 0 <= quality <= 10_000):
+                return self.reply(400, {"error": "Geçersiz kalite"})
+            job = add_job(body["url"], body["format"], confirmed=body.get("list") is True,
+                          pick=sorted(set(pick)) if pick else None, quality=quality)
             return self.reply(201, public(job))
+
+        if self.path == "/api/qualities":
+            if not valid_url(body.get("url")):
+                return self.reply(400, {"error": "Bu geçerli bir link değil."})
+            try:
+                return self.reply(200, qualities(body["url"]))
+            except Exception as e:
+                return self.reply(502, {"error": explain(str(e))})
 
         if self.path == "/api/media":
             if not valid_url(body.get("url")):
