@@ -277,6 +277,8 @@ const Kutu = (() => {
     const NAMES = { 4320: '8K', 2160: '4K', 1440: '2K', 1080: 'Full HD', 720: 'HD' };
     const items = heights.map(h => item('video', `${h}p`, () => download(url, 'mp4', 'video', undefined, h),
       (NAMES[h] || '') + (h > 1080 ? ' · VLC ile aç' : '')));
+    if (heights[0] > 1080)  // en yüksek kalite her oynatıcıda açılmıyor: açılan sürümü de sun
+      items.push(item('video', 'Her yerde açılsın', () => download(url, 'mp4', 'video', undefined, -1), 'en fazla 1080p'));
     show(...items);
     items[0].focus({ preventScroll: true });
   }
@@ -343,7 +345,7 @@ const Kutu = (() => {
       const pick = boxes.flatMap((b, i) => (b.checked ? [i] : []));
       say('Gönderiliyor...');
       const result = await ask({ type: 'accept', id: job.id, pick,
-        ...(quality.value !== '' ? { quality: Number(quality.value) } : {}) });
+        quality: Number(quality.value) });
       if (!current()) return;
       if (!result.ok) return say(result.error);
       started(current, `${pick.length} ${job.format === 'mp3' ? 'ses' : 'video'} indiriliyor. `);
@@ -351,8 +353,8 @@ const Kutu = (() => {
     const cancel = make('button', { type: 'button', className: 'pill quiet', textContent: 'Vazgeç' });
     cancel.onclick = async () => { await ask({ type: 'cancel', id: job.id }); hide(); };
     // Videonun kalitesi; yoksa en yakın düşüğü iner (sitedeki seçiciyle aynı)
-    const quality = make('select', { title: 'Kalite' }, ...[['', 'Normal kalite'], ['0', 'En yüksek'], ['4320', '8K'],
-      ['2160', '4K'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p']]
+    const quality = make('select', { title: 'Kalite' }, ...[['0', 'En yüksek kalite'], ['4320', '8K'],
+      ['2160', '4K'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['-1', 'Her yerde açılsın']]
       .map(([value, textContent]) => make('option', { value, textContent })));
     quality.setAttribute('aria-label', 'Kalite');
     update();

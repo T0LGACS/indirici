@@ -82,14 +82,14 @@
       <label><input type="radio" name="format" value="mp3"><span>MP3</span></label>
     </fieldset>
     <select id="quality" name="quality" aria-label="Video kalitesi">
-      <option value="">Normal kalite</option>
-      <option value="0">En yüksek</option>
+      <option value="0">En yüksek kalite</option>
       <option value="4320">8K (4320p)</option>
       <option value="2160">4K (2160p)</option>
       <option value="1440">1440p</option>
       <option value="1080">1080p</option>
       <option value="720">720p</option>
       <option value="480">480p</option>
+      <option value="-1">Her yerde açılsın (en fazla 1080p)</option>
     </select>
     <button>İndir</button>
   </form>
@@ -145,7 +145,7 @@ async function start(text) {
   const links = findLinks(/^https?:/i.test(text.trim()) || !/^[\w-]+(\.[\w-]+)+\//.test(text.trim()) ? text : 'https://' + text.trim());
   if (!links.length) { note.textContent = 'Bunda link yok. Videonun https:// ile başlayan adresini yapıştır.'; return false; }
   const format = new FormData($('form')).get('format');
-  const quality = format === 'mp4' && $('quality').value !== '' ? Number($('quality').value) : null;
+  const quality = format === 'mp4' ? Number($('quality').value) : null;
   try {
     for (const url of links) {
       const s = paint(url);
@@ -167,15 +167,18 @@ $('form').addEventListener('submit', e => { e.preventDefault(); start(link.value
 
 const saved = localStorage.getItem('format');
 if (saved) for (const r of document.getElementsByName('format')) r.checked = r.value === saved;
-// Kalite: yoksa en yakın düşüğü iner. Normal = 1080p'ye kadar her yerde açılan H.264; üstü VP9/AV1 olur, VLC açar.
-$('quality').value = localStorage.getItem('quality') || '';
+// Kalite: yoksa en yakın düşüğü iner. Varsayılan en yüksek; 1080p üstü VP9/AV1 olur, VLC açar.
+// "Her yerde açılsın" = 1080p'ye kadar H.264 (WhatsApp, Windows oynatıcısı, düzenleme programları).
+$('quality').value = localStorage.getItem('quality') || '0';
+if (!$('quality').value) $('quality').value = '0';  // eski sürümden kalan "Normal" kaydı
 const qualityShown = () => { $('quality').hidden = new FormData($('form')).get('format') !== 'mp4'; };
 qualityShown();
 $('form').addEventListener('change', e => {
   if (e.target.name === 'format') { localStorage.setItem('format', e.target.value); qualityShown(); }
   if (e.target.id === 'quality') {
     localStorage.setItem('quality', e.target.value);
-    note.textContent = e.target.value === '' ? '' : 'Video bu kalitede ya da varsa en yakın düşüğünde iner. 1080p üstü bazı oynatıcılarda açılmayabilir, VLC hepsini açar.';
+    note.textContent = e.target.value === '-1' ? 'Video en fazla 1080p iner ve her yerde açılır.'
+      : 'Video bu kalitede ya da yoksa en yakın düşüğünde iner. 1080p üstü bazı oynatıcılarda açılmayabilir, VLC hepsini açar.';
   }
 });
 

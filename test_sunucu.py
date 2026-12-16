@@ -113,7 +113,7 @@ assert len(_added) == 2
 sunucu.add_job = _real_add
 print("secim tamam")
 
-assert sunucu.video_sort(None)[0] == "vcodec:h264" and sunucu.video_sort(0)[0] == "res" and sunucu.video_sort(2160)[0] == "res:2160"
+assert sunucu.video_sort(-1)[0] == "vcodec:h264" and sunucu.video_sort(None)[0] == sunucu.video_sort(0)[0] == "res" and sunucu.video_sort(2160)[0] == "res:2160"
 print("kalite tamam")
 
 _seen = []

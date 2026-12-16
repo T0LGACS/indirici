@@ -1,6 +1,6 @@
 // Sitelerin kendi düğme satırına (Beğen / Paylaş yanına) indir düğmesi ekler. Basınca indirme kutusu (sayfa.js) açılır.
 // Siteler sayfa yapısını sık değiştirir: yer bulunamazsa düğme eklenmez ve video sayfalarında köşe kutusu çıkar.
-// shortcut: seçiciler 2026-12 sürümlerine göre (YouTube, X, Instagram, TikTok); bir site değişince o sitenin bloğunu güncelle
+// shortcut: seçiciler 2026-12 sürümlerine göre (YouTube, X, Instagram, TikTok, Kick, Facebook); bir site değişince o sitenin bloğunu güncelle
 const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
 
 (() => {
@@ -136,6 +136,23 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
     const model = row?.querySelector('button[data-icon-only="true"]');
     if (!model || !here() || row.querySelector('.indirici-dugme')) return;
     row.prepend(makeButton(model, 20, () => here()));
+  };
+  sites['facebook.com'] = () => {
+    // Reels ve video sayfasında sağdaki Beğen / Yorum / Paylaş / Kaydet sütunu; düğme Kaydet'in altına
+    if (!here()) return;
+    for (const save of document.querySelectorAll('[role="button"][aria-label^="Kaydet"], [role="button"][aria-label^="Save"]')) {
+      const item = save.parentElement?.parentElement;  // sütundaki her öğe: div > span > düğme
+      const column = item?.parentElement;
+      if (!column?.querySelector('[aria-label^="Beğen"], [aria-label^="Like"]') || column.querySelector('.indirici-dugme')) continue;
+      const wrap = document.createElement('div');
+      wrap.className = item.className;
+      const b = makeButton(save, 24, () => here());
+      // Facebook düğmesinin kendisi renksiz, rengi simgede; boyutu da sütundaki diğerleri gibi
+      Object.assign(b.style, { color: getComputedStyle(save.querySelector('svg') || save).color, background: 'none',
+        border: '0', width: '48px', height: '41px', padding: '0', display: 'grid', placeItems: 'center' });
+      wrap.append(b);
+      item.after(wrap);
+    }
   };
   sites['twitter.com'] = sites['x.com'];
 

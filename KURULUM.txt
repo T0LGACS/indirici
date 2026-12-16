@@ -64,10 +64,12 @@ Masaüstündeki "Indirici"ye tıkla ya da tarayıcıda http://localhost:8765 aç
 Linki sayfaya yapıştır (Ctrl+V), kendisi algılayıp indirir.
   - MP4 / Foto: video ya da fotoğraf
   - MP3: sadece ses
-  - Kalite: "Normal kalite" 1080p'ye kadar indirir ve her yerde açılır. 4K, 8K
-    ya da "En yüksek" seçersen video o kalitede (yoksa en yakın düşüğünde) iner.
-    1080p üstü dosyalar çok büyük olur ve bazı oynatıcılarda açılmayabilir;
-    VLC hepsini açar.
+  - Kalite: normalde sitenin verdiği en yüksek kalite iner (8K'ya kadar).
+    Kutudan 4K, 1080p, 720p gibi düşük bir kalite seçebilirsin; video o
+    kalitede, yoksa en yakın düşüğünde iner. 1080p üstü dosyalar çok büyük
+    olur ve bazı oynatıcılarda (WhatsApp, Windows'un oynatıcısı) açılmayabilir;
+    VLC hepsini açar. Her yerde açılsın istersen "Her yerde açılsın (en fazla
+    1080p)" seç.
   - Canlı yayın linki: "Kaydı bitir"e basana kadar kaydeder.
   - Liste ya da kanal: kaç video olduğunu söyleyip onay ister. "Hepsini
     indir" ya da "Seçerek indir" (videoların adları işaretli gelir,
@@ -81,11 +83,12 @@ Altta indirilenlerin listesi durur: "Klasörde göster", "Tekrar dene",
 
 TARAYICI EKLENTİSİ (isteğe bağlı)
 
-YouTube, X, Instagram, TikTok ve Kick'te sitenin Beğen / Paylaş düğmelerinin
+YouTube, X, Instagram, TikTok, Kick ve Facebook'ta (Reels / video) sitenin Beğen / Paylaş düğmelerinin
 yanına bir indir düğmesi ekler; basınca "Video indir" ve "Sadece ses"
 seçenekleri olan bir menü açılır. "Kalite seç" videonun gerçekten olan
-kalitelerini (8K'ya kadar) listeler, birine basınca o kalitede iner. Gönderide sadece fotoğraf varsa menü
-"Fotoğrafı indir" / "Fotoğrafları indir" der. Twitch, Facebook gibi diğer sitelerde
+kalitelerini (8K'ya kadar) listeler, birine basınca o kalitede iner;
+"Video indir" en yüksek kaliteyi indirir. Gönderide sadece fotoğraf varsa menü
+"Fotoğrafı indir" / "Fotoğrafları indir" der. Twitch gibi diğer sitelerde
 video sayfasında sağ altta yuvarlak bir indir düğmesi çıkar. Başka
 herhangi bir sitede araç çubuğundaki İndirici simgesine basarsan aynı menü
 o sayfada açılır.

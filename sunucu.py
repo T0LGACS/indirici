@@ -194,7 +194,7 @@ def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, fold
         "cookie_site": site_of(url), "used_cookies": False,
         "pick": pick,  # gönderideki fotoğraflardan seçilenler (1'den başlar), None ise hepsi
         "folder": folder or str(OUT),  # dosyaların ineceği yer
-        "quality": quality,  # None: 1080p'ye kadar her yerde açılan H.264; 0: en yüksek; sayı: en fazla o yükseklik
+        "quality": quality,  # None/0: en yüksek; -1: 1080p'ye kadar her yerde açılan H.264; sayı: en fazla o yükseklik
     }
     jobs[job["id"]] = job
     pool.submit(run, job)
@@ -211,7 +211,7 @@ def accept(job, pick=None, quality=None):
         entries = [e for i, e in enumerate(entries) if i in chosen]
         if not entries and job["state"] == "confirm":
             job["state"] = "cancelled"  # hiçbiri seçilmedi
-    if type(quality) is int and 0 <= quality <= 10_000:
+    if type(quality) is int and -1 <= quality <= 10_000:
         job["quality"] = quality
     folder = list_folder(job["title"])
     for url, title in entries:
@@ -322,13 +322,13 @@ def gallery(job, temp, cookies=None):
 
 def video_sort(quality):
     """yt-dlp sıralaması. Kalite seçilince önce çözünürlük gelir (1080p üstü VP9/AV1 olur), aynı çözünürlükte H.264 seçilir."""
-    if quality is None:
+    if quality == -1:
         return ["vcodec:h264", "res:1080", "acodec:aac"]
-    return ["res" if quality == 0 else f"res:{quality}", "vcodec:h264", "acodec:aac"]
+    return ["res" if not quality else f"res:{quality}", "vcodec:h264", "acodec:aac"]
 
 
 def qualities(url):
-    """Videonun inebileceği yükseklikler, büyükten küçüğe: [2160, 1440, 1080, ...]"""
+    """Videonun inebileceği kaliteler (kısa kenar), büyükten küçüğe: [2160, 1440, 1080, ...]"""
     with tempfile.TemporaryDirectory() as folder:
         cookies = str(shutil.copy(source, Path(folder) / "c.txt")) if (source := cookie_file(url)) else None
         options = {"quiet": True, "no_warnings": True, "noplaylist": True, "cookiefile": cookies}
@@ -336,7 +336,9 @@ def qualities(url):
             info = ydl.extract_info(url, download=False) or {}
     if info.get("_type") == "playlist" or info.get("is_live"):
         return []
-    return sorted({f["height"] for f in info.get("formats") or [] if f.get("height") and f.get("vcodec") not in (None, "none")}, reverse=True)
+    # Kalite kısa kenardır (yt-dlp'nin "res"i de öyle): dikey 1080x1920 video 1080p sayılır
+    return sorted({min(f["height"], f.get("width") or f["height"]) for f in info.get("formats") or []
+                   if f.get("height") and f.get("vcodec") not in (None, "none")}, reverse=True)
 
 
 def media_list(url):
@@ -675,7 +677,7 @@ class Handler(BaseHTTPRequestHandler):
             if pick is not None and not (isinstance(pick, list) and pick and all(type(i) is int and 0 < i <= PHOTO_LIMIT for i in pick)):
                 return self.reply(400, {"error": "Geçersiz seçim"})
             quality = body.get("quality")
-            if quality is not None and not (type(quality) is int and 0 <= quality <= 10_000):
+            if quality is not None and not (type(quality) is int and -1 <= quality <= 10_000):
                 return self.reply(400, {"error": "Geçersiz kalite"})
             job = add_job(body["url"], body["format"], confirmed=body.get("list") is True,
                           pick=sorted(set(pick)) if pick else None, quality=quality)
