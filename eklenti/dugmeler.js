@@ -251,10 +251,13 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
     return pin;
   }
   // Sağ tıklanan öğenin gönderisinde bizim düğmemiz varsa: yukarı doğru ilk düğmeli kutu, içinde tek düğme olmalı
+  // Gönderinin sınırında durur: düğmesiz bir gönderiden çıkıp başka gönderinin düğmesini almasın
+  const POST = '[aria-posinset], article, [role="article"], [role="dialog"]';
   function buttonNear(el) {
     for (let box = el; box && box !== document.body; box = box.parentElement) {
       const found = box.querySelectorAll('.indirici-dugme');
       if (found.length) return found.length === 1 ? found[0] : null;
+      if (box.matches(POST)) return null;
     }
     return null;
   }
@@ -271,6 +274,9 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
     if (web(linkUrl) && isVideoPage(linkUrl)) return Kutu.open(linkUrl, at, 'video');
     if (mediaType === 'image' && web(srcUrl)) return Kutu.open(srcUrl, at, 'photo');
     if (mediaType === 'video' && web(srcUrl) && !here()) return Kutu.open(srcUrl, at, 'video');  // blob: değil, gerçek dosya
+    // Facebook akışındaki video: linki sayfada hiç yok (ne bağlantıda ne üzerine gelince), açmadan bilinemiyor
+    if (host === 'facebook.com' && !here() && el?.closest(POST)?.querySelector('video'))
+      return Kutu.note(at, 'Facebook akıştaki bu videonun linkini vermiyor. Videoya tıklayıp aç, sonra İndir\'e bas ya da tekrar sağ tıkla.');
     Kutu.open(here() || (web(pageUrl) ? pageUrl : location.href), at, 'video');
   });
 

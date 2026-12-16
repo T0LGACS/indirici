@@ -172,6 +172,16 @@ const Kutu = (() => {
     photos: ['photo', 'Fotoğrafları indir', ''],
     mixed: ['video', 'Hepsini indir', 'Video ve fotoğraf'],
   };
+  // İndirilecek bir şey bulunamadığında menünün yerinde kısa bir açıklama
+  function note(button, text) {
+    shownFor = null;
+    anchor = button;
+    run++;
+    theme(button);
+    menu.hidden = false;
+    sync();
+    say(text);
+  }
   function open(url, button, kind = 'video') {
     if (shownFor === url && anchor === button) return hide();  // aynı düğmeye ikinci basış kapatır
     shownFor = url;
@@ -415,7 +425,7 @@ const Kutu = (() => {
   });
 
   ask({ type: 'hello' });
-  return { open, hide, setFab, dismissed, listShown, summoned };
+  return { open, hide, note, setFab, dismissed, listShown, summoned };
 })();
 
 // Köşe düğmesi: site düğmesi (dugmeler.js) olmayan video sayfalarında çıkar.
