@@ -36,13 +36,16 @@ async function handle(message, tab) {
       reloadIfChanged();
       return { ok: true };
     case 'job': {
-      const result = await call('/api/jobs', { url: message.url, format: message.format, list: message.list === true });
+      const result = await call('/api/jobs', { url: message.url, format: message.format, list: message.list === true,
+        ...(Array.isArray(message.pick) ? { pick: message.pick } : {}) });
       return result.ok ? { ok: true, id: result.data.id } : result;
     }
     case 'status': {
       const result = await call('/api/jobs');
       return result.ok ? { ok: true, job: result.data.find(j => j.id === message.id) } : result;
     }
+    case 'media':  // gönderideki fotoğraf ve videolar, önizlemeleriyle
+      return call('/api/media', { url: message.url });
     case 'accept':  // listeden seçilenler (sıra numaraları)
     case 'cancel':
       if (!Number.isInteger(message.id)) break;

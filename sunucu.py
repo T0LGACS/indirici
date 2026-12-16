@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -179,12 +180,13 @@ def reserve_space(job, items):
         job["need"] = need
 
 
-def add_job(url, kind, title=None, parent=None, confirmed=False):
+def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None):
     job = {
         "id": next(ids), "parent": parent, "url": url, "format": kind, "state": "queued",
         "title": title, "percent": 0, "speed": None, "eta": None, "seconds": 0, "bytes": 0,
         "count": 0, "error": None, "files": [], "cancel": False, "need": 0, "confirmed": confirmed,
         "cookie_site": site_of(url), "used_cookies": False,
+        "pick": pick,  # gönderideki fotoğraflardan seçilenler (1'den başlar), None ise hepsi
     }
     jobs[job["id"]] = job
     pool.submit(run, job)
@@ -285,7 +287,7 @@ def gallery(job, temp, cookies=None):
     folder = temp / "foto"
     process = subprocess.Popen(
         [sys.executable, "-m", "gallery_dl", "--config-ignore", "-q", "--windows-filenames",
-         "--range", f"1-{PHOTO_LIMIT}", "-D", str(folder),
+         "--range", ",".join(map(str, job["pick"])) if job["pick"] else f"1-{PHOTO_LIMIT}", "-D", str(folder),
          *(["--cookies", cookies] if cookies else []), "--", job["url"]],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
@@ -303,6 +305,33 @@ def gallery(job, temp, cookies=None):
             target = OUT / file.name
             os.replace(file, target)
             job["files"].append(str(target))
+
+
+def media_list(url):
+    """Gönderideki fotoğraf ve videolar, önizleme adresleriyle: [{"thumb": ..., "video": bool}], sırası indirmeyle aynı."""
+    with tempfile.TemporaryDirectory() as folder:
+        cookies = str(shutil.copy(source, Path(folder) / "c.txt")) if (source := cookie_file(url)) else None
+        host = urlsplit(url).hostname or ""
+        if host == "instagram.com" or host.endswith(".instagram.com"):
+            options = {"quiet": True, "no_warnings": True, "cookiefile": cookies, "ignore_no_formats_error": True}
+            with yt_dlp.YoutubeDL(options) as ydl:
+                info = ydl.extract_info(url, download=False) or {}
+            items = list(flatten(info["entries"])) if info.get("_type") == "playlist" else [info]
+            return [{"thumb": i.get("thumbnail"), "video": bool(i.get("formats"))} for i in items][:PHOTO_LIMIT]
+        result = subprocess.run(
+            [sys.executable, "-m", "gallery_dl", "--config-ignore", "-j", "--range", f"1-{PHOTO_LIMIT}",
+             *(["--cookies", cookies] if cookies else []), "--", url],
+            capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL,
+        )
+    out = []
+    for message in json.loads(result.stdout or "[]"):
+        if message[0] == 3:  # 3: indirilecek dosya
+            link, info = message[1], message[2]
+            video = info.get("type") == "video" or info.get("extension") in ("mp4", "webm", "mov")
+            # X fotoğrafının küçüğü: name=orig yerine name=small
+            thumb = None if video else re.sub(r"name=\w+", "name=small", link)
+            out.append({"thumb": thumb, "video": video})
+    return out
 
 
 class Log:
@@ -391,7 +420,8 @@ def run(job):
     try:
         check_cancel()
         job["state"] = "looking"
-        photo_link = job["format"] == "mp4" and "/photo/" in urlsplit(job["url"]).path
+        # Seçilen fotoğraflar (Instagram dışı): sırayı gallery-dl verdiği için indirmeyi de o yapar
+        photo_link = job["format"] == "mp4" and ("/photo/" in urlsplit(job["url"]).path or (job["pick"] and not instagram))
         if photo_link:
             gallery(job, temp, cookies)
         if not job["files"]:
@@ -417,6 +447,8 @@ def run(job):
                         # Ayrı iş parçacığı: saatlerce süren kayıt indirme sırasını tıkamasın
                         threading.Thread(target=record, args=(job, info, base), daemon=True).start()
                         return
+                    if job["pick"]:
+                        items = [items[i - 1] for i in job["pick"] if i <= len(items)]
                     reserve_space(job, items)
                     photos = [i for i in items if instagram and not i.get("formats") and i.get("thumbnail")]
                     if photos:
@@ -428,7 +460,8 @@ def run(job):
                         elif not job["files"]:
                             raise ValueError("Bu bir fotoğraf gönderisi, ses yok. MP4 / Foto seçip tekrar dene.")
                     else:
-                        ydl.process_ie_result(info, download=True)
+                        for item in items if job["pick"] else [info]:
+                            ydl.process_ie_result(item, download=True)
             if not job["files"] and job["format"] == "mp4" and not photo_link:
                 gallery(job, temp, cookies)
         if not job["files"]:
@@ -559,7 +592,8 @@ class Handler(BaseHTTPRequestHandler):
     def extension_origin(self):
         # Sadece eklentilere ve sadece "indir" isteğine izin: web siteleri hâlâ hiçbir şey yaptıramaz
         origin = self.headers.get("Origin", "")
-        return origin if self.path in ("/api/jobs", "/api/cookies") and EXTENSION_ORIGIN.fullmatch(origin) else None
+        allowed = self.path in ("/api/jobs", "/api/cookies", "/api/media") or re.fullmatch(r"/api/jobs/\d+/(accept|cancel)", self.path)
+        return origin if allowed and EXTENSION_ORIGIN.fullmatch(origin) else None
 
     def do_OPTIONS(self):
         origin = self.extension_origin()
@@ -604,8 +638,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/jobs":
             if not valid_url(body.get("url")) or body.get("format") not in ("mp4", "mp3"):
                 return self.reply(400, {"error": "Bu geçerli bir link değil."})
-            job = add_job(body["url"], body["format"], confirmed=body.get("list") is True)
+            pick = body.get("pick")
+            if pick is not None and not (isinstance(pick, list) and pick and all(type(i) is int and 0 < i <= PHOTO_LIMIT for i in pick)):
+                return self.reply(400, {"error": "Geçersiz seçim"})
+            job = add_job(body["url"], body["format"], confirmed=body.get("list") is True, pick=sorted(set(pick)) if pick else None)
             return self.reply(201, public(job))
+
+        if self.path == "/api/media":
+            if not valid_url(body.get("url")):
+                return self.reply(400, {"error": "Bu geçerli bir link değil."})
+            try:
+                return self.reply(200, media_list(body["url"]))
+            except Exception as e:
+                return self.reply(502, {"error": explain(str(e))})
 
         if self.path == "/api/clear":
             # Sadece listeden siler; dosyalar klasörde kalır. Süren ve onay bekleyen işler kalır.

@@ -76,7 +76,10 @@ video sayfasında sağ altta yuvarlak bir indir düğmesi çıkar. Video
 sayfası olmayan yerlerde eklenti simgesine basınca o sayfa MP4 olarak iner.
 YouTube'da video bir listedeyse menüde "Listeden video seç" ve "Listeden
 ses seç" de çıkar: listedeki videolar işaretli gelir, istemediklerinin
-işaretini kaldırıp "İndir"e basarsın. Sitede yapıştırılan listelerde de
+işaretini kaldırıp "İndir"e basarsın.
+X ve Instagram'da birden çok fotoğraflı gönderide menüde "Seçerek indir"
+çıkar: fotoğraflar küçük önizlemelerle gelir, istemediklerine dokunup
+"İndir"e basarsın. Sitede yapıştırılan listelerde de
 "Seçerek indir" ile aynısını yapabilirsin.
 Eklenti sadece linki bilgisayardaki siteye gönderir; site açık olmalı.
 

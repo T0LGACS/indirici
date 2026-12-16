@@ -74,6 +74,20 @@ const Kutu = (() => {
     .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--fg); }
     .check:hover { background: var(--hover); }
     .items { max-height: min(320px, 45vh); overflow-y: auto; border-block: 1px solid var(--line); }
+    .grid { display: grid; grid-template-columns: repeat(3, 96px); gap: 6px; padding: 8px 16px; max-height: min(320px, 45vh);
+      overflow-y: auto; border-block: 1px solid var(--line); }
+    .tile { position: relative; width: 96px; height: 96px; padding: 0; border: 0; border-radius: 8px; overflow: hidden;
+      background: var(--hover); color: var(--fg); cursor: pointer; }
+    .tile img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .15s; }
+    .tile > svg { width: 32px; height: 32px; }
+    .tile[aria-pressed="false"] img, .tile[aria-pressed="false"] > svg { opacity: .35; }
+    .tile .mark { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px;
+      border-radius: 50%; box-sizing: border-box; border: 2px solid #fff; background: rgba(0,0,0,.35); color: #fff;
+      font: 700 12px/1 sans-serif; }
+    .tile[aria-pressed="true"] .mark { background: #0095f6; border-color: #0095f6; }
+    .tile .badge { position: absolute; left: 6px; bottom: 6px; width: 18px; height: 18px; color: #fff;
+      filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
+    .tile:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
     .fab { position: fixed; right: 20px; bottom: 20px; z-index: 2147483646; display: grid; place-items: center;
       width: 48px; height: 48px; border: 0; border-radius: 50%; background: #282828; color: #f1f1f1; cursor: pointer;
       box-shadow: 0 2px 12px rgba(0,0,0,.4); }
@@ -168,6 +182,8 @@ const Kutu = (() => {
     const items = [
       ...(isListPage ? [] : [
         item(MAIN[kind][0], MAIN[kind][1], () => download(url, 'mp4', kind), MAIN[kind][2]),
+        // Birden çok fotoğraf: önizlemeli seçim
+        ...(['photos', 'mixed'].includes(kind) ? [item('list', 'Seçerek indir', () => pickPhotos(url))] : []),
         ...(kind.startsWith('photo') ? [] : [item('audio', 'Sadece ses', () => download(url, 'mp3', 'audio'), 'MP3')])]),
       ...(list ? [
         ...(isListPage ? [] : [make('hr')]),
@@ -216,17 +232,17 @@ const Kutu = (() => {
     if (current()) hide();
   }
 
-  async function download(target, format, kind) {
+  async function download(target, format, kind, pick) {
     const current = session();
     say('Gönderiliyor...');
-    const sent = await ask({ type: 'job', url: target, format, list: false });
+    const sent = await ask({ type: 'job', url: target, format, list: false, pick });
     if (!current()) return;
     if (!sent.ok) return say(sent.error);
     say('İndirme başlıyor... ', siteLink());
     // Site linke bakarken bekle: giriş isterse burada sorabilelim
     const job = await poll(sent.id, current, job => job);
     if (!job || !current()) return;
-    if (job.state === 'error') return failed(job, () => download(target, format, kind));
+    if (job.state === 'error') return failed(job, () => download(target, format, kind, pick));
     if (job.state === 'confirm') return choose(job, current);  // tek video sanılan link liste çıktı
     started(current, { photo: 'Fotoğraf indiriliyor. ', photos: 'Fotoğraflar indiriliyor. ' }[kind] || 'İndiriliyor. ');
   }
@@ -242,6 +258,49 @@ const Kutu = (() => {
     if (job.state === 'error') return failed(job, () => pickFromList(list, format));
     if (job.state !== 'confirm') return started(current, 'İndiriliyor. ');
     choose(job, current);
+  }
+
+  // Gönderideki fotoğraflar önizlemeyle gelir, hepsi seçili; dokunulan seçimden çıkar
+  async function pickPhotos(url) {
+    const current = session();
+    say('Fotoğraflar yükleniyor...');
+    const result = await ask({ type: 'media', url });
+    if (!current()) return;
+    if (!result.ok) return say(result.error);
+    const media = result.data || [];
+    if (media.length < 2) return download(url, 'mp4', media[0]?.video ? 'video' : 'photo');
+    const tiles = media.map((m, i) => {
+      const tile = make('button', { type: 'button', className: 'tile', title: `${i + 1}. ${m.video ? 'video' : 'fotoğraf'}` });
+      tile.setAttribute('aria-pressed', 'true');
+      if (m.thumb) tile.append(make('img', { src: m.thumb, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }));
+      else tile.append(icon('video'));
+      if (m.video && m.thumb) { const b = icon('video'); b.classList.add('badge'); tile.append(b); }
+      tile.append(make('span', { className: 'mark', textContent: '✓' }));
+      tile.onclick = () => { tile.setAttribute('aria-pressed', String(tile.getAttribute('aria-pressed') !== 'true')); update(); };
+      return tile;
+    });
+    const chosen = () => tiles.flatMap((t, i) => (t.getAttribute('aria-pressed') === 'true' ? [i + 1] : []));
+    const every = make('input', { type: 'checkbox', checked: true });
+    const go = make('button', { type: 'button', className: 'pill' });
+    const update = () => {
+      const n = chosen().length;
+      tiles.forEach(t => { t.querySelector('.mark').textContent = t.getAttribute('aria-pressed') === 'true' ? '✓' : ''; });
+      every.checked = n === tiles.length;
+      every.indeterminate = n > 0 && n < tiles.length;
+      go.textContent = `İndir (${n})`;
+      go.disabled = n === 0;
+    };
+    every.onchange = () => { tiles.forEach(t => t.setAttribute('aria-pressed', String(every.checked))); update(); };
+    go.onclick = () => {
+      const pick = chosen();
+      download(url, 'mp4', pick.length > 1 ? 'photos' : 'photo', pick.length === tiles.length ? undefined : pick);
+    };
+    const cancel = make('button', { type: 'button', className: 'pill quiet', textContent: 'Vazgeç', onclick: hide });
+    update();
+    show(
+      make('label', { className: 'check' }, every, make('span', { textContent: `Hepsi (${tiles.length})` })),
+      make('div', { className: 'grid' }, ...tiles),
+      make('div', { className: 'actions' }, cancel, go));
   }
 
   // Listedeki videolar işaretli gelir; kaldırılanlar inmez
