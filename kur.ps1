@@ -52,10 +52,12 @@ Say "`nSite açılıyor..." Yellow
 Start-Process (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Indirici.lnk')
 
 Say "`nTARAYICI EKLENTİSİ (video sayfalarında İndir düğmesi çıkarır)" Cyan
-$firefoxXpi = Join-Path $PSScriptRoot 'Indirici-firefox.xpi'
+# Mozilla'nın imzaladığı en yeni sürüm (firefox klasöründe); kurulduktan sonra Firefox kendini günceller
+$firefoxXpi = Get-ChildItem "$PSScriptRoot\firefox\indirici-*.xpi" -ErrorAction SilentlyContinue |
+    Sort-Object { [version]($_.BaseName -replace '^indirici-') } -Descending | Select-Object -First 1 -ExpandProperty FullName
 $hasFirefox = Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe'
 $hasChrome = Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe'
-if ($hasFirefox -and (Test-Path $firefoxXpi)) {
+if ($hasFirefox -and $firefoxXpi) {
     Say "Firefox: açılan pencerede 'Ekle'ye bas." Green
     Start-Process firefox "`"$firefoxXpi`""
 }
