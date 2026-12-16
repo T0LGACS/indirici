@@ -131,15 +131,22 @@ def reserve_space(job, items):
         job["need"] = need
 
 
-def add_job(url, kind, title=None, parent=None):
+def add_job(url, kind, title=None, parent=None, confirmed=False):
     job = {
         "id": next(ids), "parent": parent, "url": url, "format": kind, "state": "queued",
         "title": title, "percent": 0, "speed": None, "eta": None, "seconds": 0, "bytes": 0,
-        "count": 0, "error": None, "files": [], "cancel": False, "need": 0,
+        "count": 0, "error": None, "files": [], "cancel": False, "need": 0, "confirmed": confirmed,
     }
     jobs[job["id"]] = job
     pool.submit(run, job)
     return job
+
+
+def accept(job):
+    # pop tek seferliktir: düğmeye iki kez basılırsa liste iki kez eklenmez
+    for url, title in job.pop("entries", []) if job["state"] == "confirm" else []:
+        job["state"] = "list"
+        add_job(url, job["format"], title, job["id"])
 
 
 def record(job, info, base):
@@ -343,6 +350,8 @@ def run(job):
                             if valid_url(url := i.get("webpage_url") or i.get("url"))
                         ][:LIST_LIMIT]
                         job.update(state="confirm", count=len(job["entries"]))
+                        if job["confirmed"]:  # eklentide "Tüm listeyi indir" denmiş, sitede bir daha sorma
+                            accept(job)
                         return
                     if info.get("is_live"):
                         if job["parent"]:
@@ -533,7 +542,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/jobs":
             if not valid_url(body.get("url")) or body.get("format") not in ("mp4", "mp3"):
                 return self.reply(400, {"error": "Bu geçerli bir link değil."})
-            job = add_job(body["url"], body["format"])
+            job = add_job(body["url"], body["format"], confirmed=body.get("list") is True)
             return self.reply(201, public(job))
 
         if self.path == "/api/clear":
@@ -567,10 +576,7 @@ class Handler(BaseHTTPRequestHandler):
                 if target["state"] in ("queued", "confirm"):
                     target["state"] = "cancelled"
         elif match[2] == "accept":
-            # pop tek seferliktir: düğmeye iki kez basılırsa liste iki kez eklenmez
-            for url, title in job.pop("entries", []) if job["state"] == "confirm" else []:
-                job["state"] = "list"
-                add_job(url, job["format"], title, job["id"])
+            accept(job)
         elif job["files"] and Path(job["files"][0]).exists():
             threading.Thread(target=show_in_folder, args=(job["files"][0],), daemon=True).start()
         else:

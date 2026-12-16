@@ -1,6 +1,6 @@
 // Çalıştır: node eklenti/test_video.js
 const assert = require('assert');
-const { isVideoPage } = require('./video.js');
+const { isVideoPage, listOf } = require('./video.js');
 
 const yes = [
   'https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://www.youtube.com/shorts/abc123DEF45', 'https://youtu.be/jNQXAC9IVRw',
@@ -21,4 +21,14 @@ const no = [
 ];
 for (const u of yes) assert.ok(isVideoPage(u), 'video sayfası sayılmalı: ' + u);
 for (const u of no) assert.ok(!isVideoPage(u), 'video sayfası sayılmamalı: ' + u);
+// Liste
+const L = 'https://www.youtube.com/playlist?list=';
+assert.strictEqual(listOf('https://www.youtube.com/watch?v=kXKhNI4DLHM&list=RDCLAK5uy_kCmxQ&index=3'), L + 'RDCLAK5uy_kCmxQ');
+assert.strictEqual(listOf('https://www.youtube.com/playlist?list=PL123'), L + 'PL123');
+assert.ok(isVideoPage('https://www.youtube.com/playlist?list=PL123'));
+for (const u of ['https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://www.youtube.com/watch?v=x&list=WL',
+  'https://www.youtube.com/playlist?list=LL', 'https://www.youtube.com/playlist', 'https://kick.com/x?list=PL1',
+  'https://www.youtube.com/watch?v=x&list=a%26b', 'https://www.youtube.com.kotu.com/watch?v=x&list=PL1'])
+  assert.strictEqual(listOf(u), null, u);
+assert.ok(!isVideoPage('https://www.youtube.com/playlist?list=WL'));
 console.log('tamam');

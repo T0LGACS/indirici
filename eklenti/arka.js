@@ -1,12 +1,12 @@
 // Linki bilgisayardaki İndirici sitesine gönderir. Eklentinin localhost izni olduğu için tarayıcı bunu engellemez.
 const api = globalThis.browser ?? chrome;  // Firefox'ta browser, Chrome'da chrome
 
-async function send(url, format) {
+async function send(url, format, list = false) {
   try {
     const response = await fetch('http://localhost:8765/api/jobs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, format }),
+      body: JSON.stringify({ url, format, list }),
     });
     const data = await response.json();
     return response.ok ? { ok: true } : { ok: false, error: data.error };
@@ -16,7 +16,7 @@ async function send(url, format) {
 }
 
 api.runtime.onMessage.addListener((message, _sender, reply) => {
-  send(message.url, message.format).then(reply);
+  send(message.url, message.format, message.list === true).then(reply);
   return true;  // cevap sonradan gelecek
 });
 

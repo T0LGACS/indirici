@@ -7,7 +7,8 @@ function isVideoPage(href) {
   const host = u.hostname.replace(/^(www|m|mobile|web)\./, '');
   const path = u.pathname;
   switch (host) {
-    case 'youtube.com': return (path === '/watch' && u.searchParams.has('v')) || /^\/(shorts|live)\/[\w-]+/.test(path);
+    case 'youtube.com': return (path === '/watch' && u.searchParams.has('v')) || /^\/(shorts|live)\/[\w-]+/.test(path)
+      || !!listOf(href);
     case 'youtu.be': return /^\/[\w-]{6,}/.test(path);
     case 'instagram.com': return /^\/(reel|reels|p|tv)\/[\w-]+/.test(path) || /^\/[^/]+\/(reel|p)\/[\w-]+/.test(path);
     case 'tiktok.com': return /^\/@[^/]+\/(video|photo)\/\d+/.test(path);
@@ -26,4 +27,15 @@ function isVideoPage(href) {
   return false;
 }
 
-if (typeof module !== 'undefined') module.exports = { isVideoPage };
+// YouTube adresinde bir liste varsa, listenin kendi adresi; yoksa null.
+// WL (Sonra izle) ve LL (Beğenilenler) hesaba özel, girişsiz inmez.
+function listOf(href) {
+  let u;
+  try { u = new URL(href); } catch { return null; }
+  const list = u.searchParams.get('list');
+  if (!/^(www\.|m\.)?youtube\.com$/.test(u.hostname) || !['/watch', '/playlist'].includes(u.pathname)
+      || !list || !/^[\w-]+$/.test(list) || ['WL', 'LL'].includes(list)) return null;
+  return 'https://www.youtube.com/playlist?list=' + list;
+}
+
+if (typeof module !== 'undefined') module.exports = { isVideoPage, listOf };

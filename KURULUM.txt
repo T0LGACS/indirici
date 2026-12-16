@@ -55,6 +55,8 @@ TARAYICI EKLENTİSİ (isteğe bağlı)
 YouTube, Instagram, TikTok, Kick, Twitch, X, Facebook gibi sitelerde bir
 video açınca sağ altta "Bu videoyu indir: MP4 / MP3" kutusu çıkar. Başka
 sitelerde eklenti simgesine basınca o sayfa MP4 olarak indirilir.
+YouTube'da video bir listedeyse kutu "Tüm listeyi indir" seçeneğini de
+gösterir; oradan basınca liste sitede ayrıca onay sormadan iner.
 Eklenti sadece linki bilgisayardaki siteye gönderir; site açık olmalı.
 
 Kurmak için (Chrome, Edge, Brave):
