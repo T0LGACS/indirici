@@ -1,22 +1,71 @@
-// Linki bilgisayardaki İndirici sitesine gönderir. Eklentinin localhost izni olduğu için tarayıcı bunu engellemez.
+// Kutunun isteklerini bilgisayardaki İndirici sitesine iletir. Eklentinin localhost izni olduğu için tarayıcı engellemez.
 const api = globalThis.browser ?? chrome;  // Firefox'ta browser, Chrome'da chrome
+const SITE = 'http://localhost:8765';
+const CLOSED = 'İndirici kapalı. Masaüstündeki Indirici kısayolunu aç. Açıksa eklenti simgesine basıp izin ver.';
 
-async function send(url, format, list = false) {
+async function call(path, body) {
   try {
-    const response = await fetch('http://localhost:8765/api/jobs', {
+    const response = await fetch(SITE + path, body === undefined ? {} : {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, format, list }),
+      body: JSON.stringify(body),
     });
     const data = await response.json();
-    return response.ok ? { ok: true } : { ok: false, error: data.error };
+    return response.ok ? { ok: true, data } : { ok: false, error: data.error };
   } catch {
-    return { ok: false, error: 'İndirici kapalı. Masaüstündeki Indirici kısayolunu aç. Açıksa eklenti simgesine basıp izin ver.' };
+    return { ok: false, error: CLOSED };
   }
 }
 
-api.runtime.onMessage.addListener((message, _sender, reply) => {
-  send(message.url, message.format, message.list === true).then(reply);
+// Sadece istenen sitenin çerezleri, sekmenin kendi çerez deposundan (Firefox kapsayıcıları, gizli pencere)
+async function readCookies(site, tab) {
+  const query = { domain: site, ...(tab?.cookieStoreId ? { storeId: tab.cookieStoreId } : {}) };
+  let cookies;
+  try {
+    cookies = await api.cookies.getAll(query);
+  } catch {
+    cookies = await api.cookies.getAll({ ...query, firstPartyDomain: null });  // Firefox birinci taraf yalıtımı açıksa
+  }
+  return cookies.map(({ domain, path, name, value, secure, hostOnly, expirationDate }) =>
+    ({ domain, path, name, value, secure, hostOnly, expirationDate }));
+}
+
+async function handle(message, tab) {
+  switch (message.type) {
+    case 'hello': return { ok: true };  // sayfa açıldı: arka planı uyandırır, uyanınca sürüm kontrolü yapılır
+    case 'job': {
+      const result = await call('/api/jobs', { url: message.url, format: message.format, list: message.list === true });
+      return result.ok ? { ok: true, id: result.data.id } : result;
+    }
+    case 'status': {
+      const result = await call('/api/jobs');
+      return result.ok ? { ok: true, job: result.data.find(j => j.id === message.id) } : result;
+    }
+    case 'cookies': {
+      const cookies = await readCookies(message.site, tab);
+      if (!cookies.length) return { ok: false, error: `Bu tarayıcıda ${message.site} oturumu yok. Önce o siteye giriş yap.` };
+      return call('/api/cookies', { site: message.site, cookies });
+    }
+  }
+  return { ok: false, error: 'Bilinmeyen istek' };
+}
+
+// Klasörden yüklenen (paketlenmemiş) eklenti: site GitHub'dan güncelleyince klasördeki dosyalar değişir ama
+// Chrome eski kodu çalıştırmaya devam eder. Klasördeki sürüm farklıysa kendini yeniden yükler.
+// Firefox'ta eklenti imzalı paketten çalışır, sürüm hep aynı çıkar, bir şey olmaz.
+async function reloadIfChanged() {
+  try {
+    const disk = await (await fetch(api.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
+    if (disk.version !== api.runtime.getManifest().version) api.runtime.reload();
+  } catch {}
+}
+api.alarms.create('guncelleme', { periodInMinutes: 30 });
+api.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'guncelleme') reloadIfChanged(); });
+api.runtime.onStartup.addListener(reloadIfChanged);
+reloadIfChanged();  // arka plan her uyandığında da (sadece yerel bir dosya okur)
+
+api.runtime.onMessage.addListener((message, sender, reply) => {
+  handle(message, sender.tab).then(reply);
   return true;  // cevap sonradan gelecek
 });
 
@@ -24,7 +73,7 @@ api.runtime.onMessage.addListener((message, _sender, reply) => {
 api.action.onClicked.addListener(async tab => {
   // Firefox site izinlerini kullanıcıya bırakıyor ve sadece tıklama anında sorabiliyor; verilmişse soru çıkmaz
   await api.permissions.request({ origins: api.runtime.getManifest().host_permissions }).catch(() => false);
-  const result = await send(tab.url, 'mp4');
+  const result = await call('/api/jobs', { url: tab.url, format: 'mp4' });
   api.action.setBadgeBackgroundColor({ color: result.ok ? '#0f7b3a' : '#c4001d', tabId: tab.id });
   api.action.setBadgeText({ text: result.ok ? '✓' : '!', tabId: tab.id });
   api.action.setTitle({ title: result.ok ? 'İndiriliyor, siteden takip et' : result.error, tabId: tab.id });

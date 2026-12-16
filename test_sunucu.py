@@ -67,4 +67,32 @@ ok = sunucu.EXTENSION_ORIGIN.fullmatch
 assert ok("moz-extension://711796eb-058d-478d-96df-59c68321357d") and ok("chrome-extension://abcdefghijklmnop")
 for bad in ("https://kotu.com", "moz-extension://x.kotu.com", "null", "", "moz-extension://a/b"):
     assert not ok(bad), bad
+# Çerezler: doğru siteye gitmeli, başka sitenin çerezi girmemeli, yt-dlp oturum çerezlerini de okumalı
+assert sunucu.site_of("https://www.facebook.com/reel/1") == "facebook.com" == sunucu.site_of("https://fb.watch/x")
+assert sunucu.site_of("https://twitter.com/a/status/1") == "x.com"
+assert sunucu.site_of("https://www.youtube.com/watch?v=1") is None
+assert sunucu.site_of("https://facebook.com.kotu.com/x") is None
+import tempfile
+import yt_dlp
+with tempfile.TemporaryDirectory() as d, patch("sunucu.COOKIE_DIR", Path(d)):
+    count = sunucu.save_cookies("facebook.com", [
+        {"domain": ".facebook.com", "path": "/", "name": "c_user", "value": "1", "secure": True, "expirationDate": 2e9},
+        {"domain": "www.facebook.com", "hostOnly": True, "name": "oturum", "value": "2"},
+        {"domain": ".google.com", "name": "baska", "value": "3"},
+        {"domain": ".facebook.com", "name": "kotu\nsatir", "value": "4"},
+    ])
+    assert count == 2
+    with yt_dlp.YoutubeDL({"cookiefile": str(Path(d) / "facebook.com.txt"), "quiet": True}) as ydl:
+        names = sorted(c.name for c in ydl.cookiejar)
+    assert names == ["c_user", "oturum"], names
+    assert sunucu.cookie_file("https://www.facebook.com/reel/1") == Path(d) / "facebook.com.txt"
+    assert sunucu.cookie_file("https://www.instagram.com/p/1") in (None, sunucu.COOKIES)
+    for bad in (("youtube.com", []), ("facebook.com", "x"), ("facebook.com", [{"domain": ".google.com", "name": "a"}])):
+        try:
+            sunucu.save_cookies(*bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
 print("tamam")
+
+assert "Mix" in sunucu.explain("ERROR: [youtube:tab] RDx: YouTube said: This playlist type is unviewable.")

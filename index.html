@@ -43,6 +43,9 @@
   #empty { color: var(--soft); max-width: 60ch; }
   #clear { display: block; margin: 0 0 12px auto; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
   #clear[hidden] { display: none; }
+  #cookies { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; color: var(--soft); }
+  #cookies[hidden] { display: none; }
+  #cookies button { min-height: 44px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   li { position: relative; display: flex; align-items: center; gap: 20px; padding: 16px 20px; background: var(--track); border-left: 10px solid var(--job); overflow: hidden; }
   .fill { position: absolute; inset: 0; background: color-mix(in srgb, var(--job) 32%, #fff); transform-origin: left; transition: transform .6s linear; }
@@ -72,6 +75,7 @@
 </div></header>
 <main>
   <p id="empty">YouTube, Instagram, TikTok, Kick, Twitch, X, SoundCloud, Dailymotion ve Streamable linkleri çalışır. Fotoğraf gönderileri, canlı yayınlar ve listeler de olur; liste inmeden önce sana sorar. Dosyalar İndirilenler içindeki video-indir klasörüne iner.</p>
+  <p id="cookies" hidden></p>
   <button id="clear" type="button" hidden>Listeyi temizle</button>
   <ul id="jobs"></ul>
 </main>
@@ -271,6 +275,27 @@ $('update-go').onclick = async () => {
   $('update-text').textContent = 'Site yeniden açılmadı. Masaüstündeki Indirici kısayolunu aç.';
 };
 checkUpdate();
+
+// Eklentiden verilen hesap çerezleri: hangi siteler için kayıtlı, tek tıkla silinebilsin
+async function showCookies() {
+  try {
+    const sites = await (await fetch('/api/cookies')).json();
+    const box = $('cookies');
+    box.replaceChildren(...(sites.length ? ['Hesabınla indirilen siteler:'] : []), ...sites.map(site => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = `${site} çerezini sil`;
+      b.onclick = async () => {
+        try { await post('/api/cookies/delete', { site }); note.textContent = `${site} çerezi silindi. O sitede artık hesabınla indirilmeyecek.`; }
+        catch (e) { fail(e); }
+        showCookies();
+      };
+      return b;
+    }));
+    box.hidden = !sites.length;
+  } catch {}
+}
+showCookies();
 </script>
 </body>
 </html>

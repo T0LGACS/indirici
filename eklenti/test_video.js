@@ -27,7 +27,7 @@ assert.strictEqual(listOf('https://www.youtube.com/watch?v=kXKhNI4DLHM&list=RDCL
 assert.strictEqual(listOf('https://www.youtube.com/playlist?list=PL123'), L + 'PL123');
 assert.ok(isVideoPage('https://www.youtube.com/playlist?list=PL123'));
 for (const u of ['https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://www.youtube.com/watch?v=x&list=WL',
-  'https://www.youtube.com/playlist?list=LL', 'https://www.youtube.com/playlist', 'https://kick.com/x?list=PL1',
+  'https://www.youtube.com/playlist?list=LL', 'https://www.youtube.com/watch?v=x&list=RDEMqq_OPh6rMnQNqOhEcRdQ5w', 'https://www.youtube.com/watch?v=Qwfl2M67xCI&list=RDQwfl2M67xCI', 'https://www.youtube.com/playlist', 'https://kick.com/x?list=PL1',
   'https://www.youtube.com/watch?v=x&list=a%26b', 'https://www.youtube.com.kotu.com/watch?v=x&list=PL1'])
   assert.strictEqual(listOf(u), null, u);
 assert.ok(!isVideoPage('https://www.youtube.com/playlist?list=WL'));

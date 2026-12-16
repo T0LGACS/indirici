@@ -29,12 +29,14 @@ function isVideoPage(href) {
 
 // YouTube adresinde bir liste varsa, listenin kendi adresi; yoksa null.
 // WL (Sonra izle) ve LL (Beğenilenler) hesaba özel, girişsiz inmez.
+// RD ile başlayanlar Mix: YouTube dışarıya açmıyor ("This playlist type is unviewable"); RDCLAK5uy_ ise YouTube Music albümü, iner.
 function listOf(href) {
   let u;
   try { u = new URL(href); } catch { return null; }
   const list = u.searchParams.get('list');
   if (!/^(www\.|m\.)?youtube\.com$/.test(u.hostname) || !['/watch', '/playlist'].includes(u.pathname)
-      || !list || !/^[\w-]+$/.test(list) || ['WL', 'LL'].includes(list)) return null;
+      || !list || !/^[\w-]+$/.test(list) || ['WL', 'LL'].includes(list)
+      || (list.startsWith('RD') && !list.startsWith('RDCLAK5uy_'))) return null;
   return 'https://www.youtube.com/playlist?list=' + list;
 }
 

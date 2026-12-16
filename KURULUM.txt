@@ -6,6 +6,23 @@ Sadece bu bilgisayardan açılır: http://localhost:8765
 Dosyalar İndirilenler içindeki video-indir klasörüne iner.
 
 
+KOLAY KURULUM (önerilen)
+
+1) Zip'e sağ tıkla, "Tümünü ayıkla" de. Çıkan klasörü kalıcı bir yere koy
+   (Belgeler ya da Masaüstü; İndirilenler içinde bırakma).
+2) Klasördeki "kur.bat"a çift tıkla. "Yönetici olarak çalıştır" DEME.
+   Windows bir güvenlik uyarısı gösterirse "Çalıştır" ya da "Yine de çalıştır" de.
+3) Kurulum Python, FFmpeg ve Node.js'i kurar (izin sorarsa Evet de), indirme
+   araçlarını kurar, masaüstüne kısayol koyar ve siteyi açar.
+4) Sonunda tarayıcı eklentisi için ne yapacağını ekranda yazar:
+   Firefox'ta açılan pencerede "Ekle"ye basman yeter; Chrome'da bir kere
+   klasör seçersin (adresi panoya kopyalanmış olur).
+
+Bir şey ters giderse aşağıdaki elle kurulum adımlarını izle.
+
+
+ELLE KURULUM
+
 1. GEREKLİ PROGRAMLAR (bir kere)
 
 Başlat menüsünde "PowerShell"e normal tıklayarak aç. "Yönetici olarak
@@ -79,25 +96,23 @@ tekrarlaman gerekir. Chrome, Edge ve Brave'de böyle bir sorun yok.
 4. GİRİŞ İSTEYEN VİDEOLAR (isteğe bağlı: Facebook, gizli Instagram hesapları)
 
 Site normalde hiçbir hesaba giriş yapmaz, sadece herkese açık videoları indirir.
-"Site bu video için giriş istiyor" diyorsa ve video senin hesabında açılıyorsa:
-
-  a) Chrome'a "Get cookies.txt LOCALLY" eklentisini kur.
-     DİKKAT: Adında "LOCALLY" olmayan "Get cookies.txt" eklentisi zararlı
-     olduğu için mağazadan kaldırıldı; onu kurma. Firefox'ta "cookies.txt"
-     eklentisi var.
-  b) Tarayıcıda facebook.com'u aç (giriş yapmış ol), eklentiye tıkla,
-     "Export" ile sadece bu sitenin çerezlerini indir.
-  c) İnen dosyanın adını "cerezler.txt" yap ve bu klasöre koy.
-     Birden fazla site için (ör. Facebook ve Instagram) ikinci dosyanın
-     satırlarını aynı dosyanın sonuna yapıştır.
+Eklentiyle indirirken site "giriş istiyor" derse kutuda "Hesabınla dene"
+düğmesi çıkar. Basınca riskler yazılır; "Anladım, hesabımla indir" dersen
+eklenti tarayıcındaki o sitenin oturum çerezlerini İndirici'ye verir ve
+indirmeyi tekrar dener. Sadece o sitenin çerezleri alınır.
+(Facebook, Instagram, TikTok, X, Twitch, Kick, Reddit, Vimeo. YouTube'da
+çerezler kısa sürede geçersizleştiği için yok.)
 
 Bilmen gerekenler:
-  - cerezler.txt hesabının açık oturumudur. Kimseye gönderme; bu klasörü
-    birine verirken içinden sil. Ele geçiren hesabına girebilir.
+  - Çerezler hesabının açık oturumudur; "cerezler" klasöründe durur.
+    Kimseye gönderme; bu klasörü birine verirken "cerezler"i sil.
+    Ele geçiren hesabına girebilir.
   - Siteler otomatik indirmeyi sevmez; hesabın geçici ya da kalıcı
     kısıtlanabilir. Az ve tek tek indir, mümkünse yedek hesap kullan.
-  - Tarayıcıdan çıkış yaparsan çerezler geçersiz olur, dosyayı yenilemen gerekir.
-  - Çerezi kullanmayı bırakmak için cerezler.txt'yi silmen yeterli.
+  - Tarayıcıdan çıkış yaparsan çerezler geçersiz olur; tekrar "Hesabınla
+    dene" demen yeter.
+  - Çerezi kullanmayı bırakmak için sitede "<site> çerezini sil" düğmesine bas.
+  - Eski yöntem (klasöre elle konan cerezler.txt) de hâlâ çalışır.
 
 
 GÜNCELLEME
@@ -105,8 +120,10 @@ GÜNCELLEME
 Yeni sürüm çıkınca sitenin en üstünde "Yeni sürüm var" yazar. "Güncelle"ye
 bas; site yeni dosyaları GitHub'dan alıp birkaç saniyede yeniden açılır.
 Süren indirme varken güncellemez, önce bitmesini bekler.
-Eklentiyi de güncellemek için: chrome://extensions'da İndirici'nin
-yenile simgesine bas.
+Chrome'daki eklenti, yeni dosyaları gördükten sonra en geç yarım saat
+içinde kendini yeniler (beklemek istemezsen chrome://extensions'da
+İndirici'nin yenile simgesine bas). Firefox'taki imzalı eklenti kendini
+yenilemez; yeni imzalı sürümü kurman gerekir.
 
 
 SORUN ÇIKARSA

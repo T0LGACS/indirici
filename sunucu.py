@@ -33,6 +33,11 @@ PHOTO_LIMIT = 50
 # Kullanıcının kendi tarayıcı oturumu: giriş isteyen videolar için (KURULUM.txt). Kimseyle paylaşılmamalı.
 COOKIES = Path(__file__).with_name("cerezler.txt")
 PAGE = Path(__file__).with_name("index.html")
+# Eklentiden verilen çerezler: site başına bir dosya, sadece o sitenin linklerinde kullanılır
+COOKIE_DIR = Path(__file__).resolve().parent / "cerezler"
+# YouTube yok: açık sekmeden alınan YouTube çerezleri kısa sürede geçersizleşiyor (yt-dlp SSS), zaten girişsiz iniyor
+COOKIE_SITES = {"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitch.tv", "kick.com", "reddit.com", "vimeo.com"}
+SITE_ALIASES = {"fb.watch": "facebook.com", "twitter.com": "x.com", "redd.it": "reddit.com"}
 HERE = Path(__file__).resolve().parent
 REPO = "T0LGACS/indirici"
 # Tarayıcı eklentisi (eklenti/ klasörü): Firefox her POST'tan önce izin sorar (CORS ön isteği)
@@ -45,10 +50,11 @@ ids = itertools.count(1)
 pool = ThreadPoolExecutor(max_workers=3)
 space_lock = threading.Lock()
 
-LOGIN_HINT = " Kendi hesabınla görebiliyorsan KURULUM.txt'deki çerez adımını yap."
+LOGIN_HINT = " Kendi hesabınla görebiliyorsan tarayıcı eklentisindeki \"Hesabınla dene\" düğmesine bas."
 LOGIN = "Site bu video için giriş istiyor." + LOGIN_HINT
 
 ERRORS = [
+    ("playlist type is unviewable", "Bu bir YouTube Mix'i; YouTube bu listeleri indirmeye açmıyor. Şarkıları tek tek indirebilirsin."),
     ("unable to obtain file audio codec", "Bu videoda ses yok, MP3 çıkarılamadı. MP4 / Foto seçip tekrar dene."),
     ("no video formats found", "Burada inecek video ya da ses yok."),
     ("unsupported url", "Bu sayfada indirilebilir bir video bulunamadı."),
@@ -84,6 +90,48 @@ def percent(done_parts, parts, d):
         total = d.get("total_bytes") or d.get("total_bytes_estimate")
         part = (d.get("downloaded_bytes") or 0) / total if total else 0
     return round(min(100, 100 * (done_parts + min(part, 1)) / max(parts, 1)), 1)
+
+
+def site_of(url):
+    """Linkin çerez verilebilen sitesi (facebook.com gibi), yoksa None."""
+    host = (urlsplit(url).hostname or "").lower()
+    for domain, site in [*SITE_ALIASES.items(), *((s, s) for s in COOKIE_SITES)]:
+        if host == domain or host.endswith("." + domain):
+            return site
+    return None
+
+
+def cookie_file(url):
+    site = site_of(url)
+    if site and (COOKIE_DIR / f"{site}.txt").exists():
+        return COOKIE_DIR / f"{site}.txt"
+    return COOKIES if COOKIES.exists() else None
+
+
+def save_cookies(site, cookies):
+    """Eklentinin okuduğu çerezleri yt-dlp/gallery-dl'in okuduğu Netscape biçiminde yazar."""
+    if site not in COOKIE_SITES or not isinstance(cookies, list):
+        raise ValueError("Bu site için çerez verilemez.")
+    lines = ["# Netscape HTTP Cookie File"]
+    for c in cookies:
+        if not isinstance(c, dict):
+            continue
+        fields = [str(c.get(k) or "") for k in ("domain", "path", "name", "value")]
+        if any(re.search(r"[\t\r\n]", f) for f in fields) or not fields[2]:
+            continue
+        domain, path, name, value = fields
+        bare = domain.lstrip(".").lower()
+        if not (bare == site or bare.endswith("." + site)):
+            continue  # başka sitenin çerezi bu dosyaya girmesin
+        sub = not c.get("hostOnly")
+        expires = int(c.get("expirationDate") or 0)  # 0: oturum çerezi
+        lines.append("\t".join([("." if sub else "") + bare, "TRUE" if sub else "FALSE", path or "/",
+                                "TRUE" if c.get("secure") else "FALSE", str(expires), name, value]))
+    if len(lines) == 1:
+        raise ValueError(f"Tarayıcıda {site} çerezi yok. Önce o siteye giriş yap.")
+    COOKIE_DIR.mkdir(exist_ok=True)
+    (COOKIE_DIR / f"{site}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return len(lines) - 1
 
 
 def valid_url(url):
@@ -136,6 +184,7 @@ def add_job(url, kind, title=None, parent=None, confirmed=False):
         "id": next(ids), "parent": parent, "url": url, "format": kind, "state": "queued",
         "title": title, "percent": 0, "speed": None, "eta": None, "seconds": 0, "bytes": 0,
         "count": 0, "error": None, "files": [], "cancel": False, "need": 0, "confirmed": confirmed,
+        "cookie_site": site_of(url), "used_cookies": False,
     }
     jobs[job["id"]] = job
     pool.submit(run, job)
@@ -294,10 +343,11 @@ def run(job):
             job["state"] = "processing"
 
     cookies = None
-    if COOKIES.exists():
+    if source := cookie_file(job["url"]):
         # Kopya: yt-dlp çerez dosyasına geri yazıyor, aynı anda inen işler asıl dosyayı bozmasın
         temp.mkdir(parents=True, exist_ok=True)
-        cookies = str(shutil.copy(COOKIES, temp / COOKIES.name))
+        cookies = str(shutil.copy(source, temp / "cerezler.txt"))
+        job["used_cookies"] = True
 
     options = {
         "cookiefile": cookies,
@@ -499,7 +549,7 @@ class Handler(BaseHTTPRequestHandler):
     def extension_origin(self):
         # Sadece eklentilere ve sadece "indir" isteğine izin: web siteleri hâlâ hiçbir şey yaptıramaz
         origin = self.headers.get("Origin", "")
-        return origin if self.path == "/api/jobs" and EXTENSION_ORIGIN.fullmatch(origin) else None
+        return origin if self.path in ("/api/jobs", "/api/cookies") and EXTENSION_ORIGIN.fullmatch(origin) else None
 
     def do_OPTIONS(self):
         origin = self.extension_origin()
@@ -519,6 +569,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, PAGE.read_bytes(), "text/html")
         if self.path == "/api/jobs":
             return self.reply(200, [public(j) for j in reversed(list(jobs.values()))])
+        if self.path == "/api/cookies":
+            return self.reply(200, sorted(f.stem for f in COOKIE_DIR.glob("*.txt") if f.stem in COOKIE_SITES))
         if self.path == "/api/update":
             current, latest = local_version(), latest_version()
             newer = bool(latest) and version_tuple(latest) > version_tuple(current)
@@ -531,7 +583,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Yasak"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= size <= 10_000:
+            if not 0 <= size <= (500_000 if self.path == "/api/cookies" else 10_000):
                 raise ValueError
             body = json.loads(self.rfile.read(size) or b"{}")
             if not isinstance(body, dict):
@@ -553,6 +605,23 @@ class Handler(BaseHTTPRequestHandler):
                 kids_busy = any(j["parent"] == job["id"] and j["state"] in busy for j in snapshot)
                 if job["state"] not in busy and not kids_busy:
                     jobs.pop(job["id"], None)
+            return self.reply(200, {})
+
+        if self.path == "/api/cookies":
+            # Sadece eklenti verebilir (Origin'i web sayfaları taklit edemez); kullanıcı eklentide riskleri onayladı
+            if not self.extension_origin():
+                return self.reply(403, {"error": "Yasak"})
+            try:
+                count = save_cookies(body.get("site"), body.get("cookies"))
+            except ValueError as e:
+                return self.reply(400, {"error": str(e)})
+            return self.reply(200, {"count": count})
+
+        if self.path == "/api/cookies/delete":
+            site = body.get("site")
+            if site not in COOKIE_SITES:
+                return self.reply(400, {"error": "Geçersiz site"})
+            (COOKIE_DIR / f"{site}.txt").unlink(missing_ok=True)
             return self.reply(200, {})
 
         if self.path == "/api/update":

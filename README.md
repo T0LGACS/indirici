@@ -10,7 +10,9 @@ Site sadece senin bilgisayarından açılır (http://localhost:8765), hiçbir su
 ## Kurulum
 
 Sağ üstteki **Code > Download ZIP** ile indir, zip'i kalıcı bir klasöre çıkar ve
-[KURULUM.txt](KURULUM.txt) dosyasındaki adımları izle (Windows).
+içindeki **kur.bat**'a çift tıkla (Windows). Gerekli programları kurar, kısayolu yapar, siteyi açar
+ve tarayıcı eklentisini nasıl ekleyeceğini gösterir.
+Ayrıntılar ve elle kurulum: [KURULUM.txt](KURULUM.txt).
 
 Yeni sürüm çıkınca site üstte "Yeni sürüm var" der; **Güncelle**'ye basman yeter.
 
