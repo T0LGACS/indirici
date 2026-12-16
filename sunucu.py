@@ -464,7 +464,7 @@ def install_update():
 def restart():
     time.sleep(0.5)  # cevap tarayıcıya ulaşsın
     server.shutdown()
-    server.server_close()
+    server.socket.close()  # portu bırak; server_close() açık bağlantıları beklerken takılıyor
     subprocess.Popen([str(Path(sys.executable).with_name("pythonw.exe")), str(HERE / "sunucu.py"), "--tarayici-acma"],
                      cwd=HERE, creationflags=subprocess.CREATE_NO_WINDOW)
     os._exit(0)
@@ -533,7 +533,8 @@ class Handler(BaseHTTPRequestHandler):
                 install_update()
             except (OSError, ValueError, zipfile.BadZipFile) as e:
                 return self.reply(502, {"error": f"Güncelleme indirilemedi: {e}"})
-            threading.Thread(target=restart).start()
+            # daemon=False şart: istek thread'inden doğan thread daemon olur, sunucu durunca beklenmeden ölür
+            threading.Thread(target=restart, daemon=False).start()
             return self.reply(200, {})
 
         match = re.fullmatch(r"/api/jobs/(\d+)/(cancel|show|accept)", self.path)
