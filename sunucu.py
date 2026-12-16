@@ -320,6 +320,12 @@ def gallery(job, temp, cookies=None):
             job["files"].append(str(target))
 
 
+def image_link(url):
+    """Sağ tıkla gelen doğrudan fotoğraf adresi mi (sitenin sayfası değil, resim dosyasının kendisi)?"""
+    parts = urlsplit(url)
+    return bool(re.search(r"\.(jpe?g|png|webp|gif|avif|heic)$", parts.path, re.I)) or parts.hostname == "pbs.twimg.com"
+
+
 def video_sort(quality):
     """yt-dlp sıralaması. Kalite seçilince önce çözünürlük gelir (1080p üstü VP9/AV1 olur), aynı çözünürlükte H.264 seçilir."""
     if quality == -1:
@@ -478,7 +484,8 @@ def run(job):
         # Seçilen fotoğraflar (Instagram dışı): sırayı gallery-dl verdiği için indirmeyi de o yapar
         path = urlsplit(job["url"]).path
         # Facebook gönderisinin fotoğrafları (eklenti "media/set" linki verir) da gallery-dl ile
-        photo_link = job["format"] == "mp4" and ("/photo/" in path or path.startswith("/media/set") or (job["pick"] and not instagram))
+        photo_link = job["format"] == "mp4" and ("/photo/" in path or path.startswith("/media/set") or image_link(job["url"])
+                                               or (job["pick"] and not instagram))
         if photo_link:
             gallery(job, temp, cookies)
         if not job["files"]:

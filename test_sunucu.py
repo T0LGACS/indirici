@@ -125,3 +125,7 @@ _job = {"id": 97, "title": "K", "quality": None, "state": "confirm", "format": "
 sunucu.accept(_job, [0], "kotu")
 assert _seen == [2160, None], _seen
 print("liste kalite tamam")
+
+assert sunucu.image_link("https://scontent.cdninstagram.com/v/a/b/123_n.jpg?stp=x") and sunucu.image_link("https://pbs.twimg.com/media/ABC?format=jpg")
+assert not sunucu.image_link("https://www.youtube.com/watch?v=x") and not sunucu.image_link("https://www.facebook.com/photo/?fbid=1")
+print("resim linki tamam")

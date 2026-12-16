@@ -92,6 +92,9 @@ kalitelerini (8K'ya kadar) listeler, birine basınca o kalitede iner;
 video sayfasında sağ altta yuvarlak bir indir düğmesi çıkar. Başka
 herhangi bir sitede araç çubuğundaki İndirici simgesine basarsan aynı menü
 o sayfada açılır.
+En kolayı: bir videoya, fotoğrafa ya da linke sağ tıklayıp "İndirici ile
+indir" de. Menü tıkladığın yerde açılır; gönderinin düğmesi varsa onun
+menüsü (fotoğraf seçme, kalite) gelir, yoksa tıkladığın şey iner.
 YouTube'da video bir listedeyse menüde "Listeden video seç" ve "Listeden
 ses seç" de çıkar: listedeki videolar işaretli gelir, istemediklerinin
 işaretini kaldırıp "İndir"e basarsın; videoda listenin altındaki kutudan

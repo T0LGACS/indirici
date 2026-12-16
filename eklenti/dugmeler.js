@@ -240,6 +240,40 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
   };
   sites['twitter.com'] = sites['x.com'];
 
+  // Sağ tık: en son sağ tıklanan öğe ve yeri (arka plan sadece adresleri biliyor, hangi gönderi olduğunu bilmiyor)
+  let lastRight = null;
+  addEventListener('contextmenu', e => { lastRight = { el: e.target, x: e.clientX, y: e.clientY }; }, true);
+  let pin = null;  // menünün tutunacağı görünmez nokta, farenin olduğu yerde
+  function pinAt(x, y) {
+    pin ||= Object.assign(document.createElement('div'), { className: 'indirici-nokta' });
+    Object.assign(pin.style, { position: 'fixed', left: `${x}px`, top: `${y}px`, width: '1px', height: '1px', pointerEvents: 'none' });
+    if (!pin.isConnected) document.body.append(pin);
+    return pin;
+  }
+  // Sağ tıklanan öğenin gönderisinde bizim düğmemiz varsa: yukarı doğru ilk düğmeli kutu, içinde tek düğme olmalı
+  function buttonNear(el) {
+    for (let box = el; box && box !== document.body; box = box.parentElement) {
+      const found = box.querySelectorAll('.indirici-dugme');
+      if (found.length) return found.length === 1 ? found[0] : null;
+    }
+    return null;
+  }
+  const web = u => /^https?:/.test(u || '');
+  (globalThis.browser ?? chrome).runtime.onMessage.addListener((message, sender, reply) => {
+    if (message?.type !== 'context') return;
+    reply({ ok: true });
+    const { mediaType, srcUrl, linkUrl, pageUrl } = message;
+    const el = lastRight?.el;
+    Kutu.hide();  // aynı noktaya ikinci sağ tık menüyü kapatmasın, yeniden açsın
+    const at = pinAt(lastRight?.x ?? innerWidth / 2, lastRight?.y ?? innerHeight / 2);
+    const button = el && buttonNear(el);
+    if (button) return copies.has(button) ? copies.get(button)() : button.click();  // gönderinin kendi menüsü
+    if (web(linkUrl) && isVideoPage(linkUrl)) return Kutu.open(linkUrl, at, 'video');
+    if (mediaType === 'image' && web(srcUrl)) return Kutu.open(srcUrl, at, 'photo');
+    if (mediaType === 'video' && web(srcUrl) && !here()) return Kutu.open(srcUrl, at, 'video');  // blob: değil, gerçek dosya
+    Kutu.open(here() || (web(pageUrl) ? pageUrl : location.href), at, 'video');
+  });
+
   const scan = sites[host];
   if (scan) setInterval(() => { try { scan(); } catch {} }, 1000);  // akışta yeni gönderiler geldikçe
 })();

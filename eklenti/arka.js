@@ -84,22 +84,42 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
 
 // Simgeye basınca: o sayfada indirme menüsü açılır. Eklentinin tanımadığı sitelerde menü o an sayfaya eklenir
 // (activeTab: sadece basılan sekmeye, sadece basınca erişir). Eklenemeyen sayfalarda (tarayıcı ayarları, mağaza) eskisi gibi MP4 gönderilir.
-api.action.onClicked.addListener(async tab => {
+// Sayfadaki menüye mesaj; sayfada menü kodu yoksa (düğme yapılmamış site) önce kodu ekler
+async function summon(tab, message) {
   // Firefox site izinlerini kullanıcıya bırakıyor ve sadece tıklama anında sorabiliyor; verilmişse soru çıkmaz
   await api.permissions.request({ origins: api.runtime.getManifest().host_permissions }).catch(() => false);
-  const menu = () => api.tabs.sendMessage(tab.id, { type: 'menu' });
+  const send = () => api.tabs.sendMessage(tab.id, message, { frameId: 0 });
   try {
-    await menu();
-    return;
+    await send();
+    return true;
   } catch {}  // bu sayfada menü kodu yok
   try {
     await api.scripting.executeScript({ target: { tabId: tab.id }, files: ['video.js', 'sayfa.js', 'dugmeler.js'] });
-    await menu();
-    return;
+    await send();
+    return true;
   } catch {}
+  return false;
+}
+
+api.action.onClicked.addListener(async tab => {
+  if (await summon(tab, { type: 'menu' })) return;
   const result = await call('/api/jobs', { url: tab.url, format: 'mp4' });
   api.action.setBadgeBackgroundColor({ color: result.ok ? '#0f7b3a' : '#c4001d', tabId: tab.id });
   api.action.setBadgeText({ text: result.ok ? '✓' : '!', tabId: tab.id });
   api.action.setTitle({ title: result.ok ? 'İndiriliyor, siteden takip et' : result.error, tabId: tab.id });
   setTimeout(() => api.action.setBadgeText({ text: '', tabId: tab.id }), 5000);
+});
+
+// Sağ tık: videoya, fotoğrafa, linke ya da sayfaya "İndirici ile indir"; menü sağ tıklanan yerde açılır
+api.runtime.onInstalled.addListener(() => {
+  api.contextMenus.removeAll(() => api.contextMenus.create({
+    id: 'indirici', title: 'İndirici ile indir', contexts: ['video', 'image', 'audio', 'link', 'page'] }));
+});
+api.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== 'indirici' || !tab?.id) return;
+  const { mediaType, srcUrl, linkUrl, pageUrl } = info;
+  if (await summon(tab, { type: 'context', mediaType, srcUrl, linkUrl, pageUrl })) return;
+  // Sayfaya kod eklenemedi (tarayıcının kendi sayfası gibi): en iyi tahmini doğrudan gönder
+  const url = [srcUrl, linkUrl, pageUrl].find(u => /^https?:/.test(u || ''));
+  if (url) call('/api/jobs', { url, format: 'mp4' });
 });
