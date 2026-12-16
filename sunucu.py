@@ -327,6 +327,26 @@ def video_sort(quality):
     return ["res" if not quality else f"res:{quality}", "vcodec:h264", "acodec:aac"]
 
 
+def short_side(path):
+    """Videonun kısa kenarı (ffprobe ile); okunamazsa None."""
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                              "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=30,
+                             stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        return min(int(n) for n in out.strip().split(",")[:2])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def worse_copy_exists(ydl, item):
+    """Aynı video klasörde, seçilen kaliteden düşük olarak duruyor mu?"""
+    path = Path(ydl.prepare_filename(item)).with_suffix(".mp4")
+    if not path.exists() or not item.get("height"):
+        return False
+    have = short_side(path)
+    return have is not None and have < min(item["height"], item.get("width") or item["height"])
+
+
 def qualities(url):
     """Videonun inebileceği kaliteler (kısa kenar), büyükten küçüğe: [2160, 1440, 1080, ...]"""
     with tempfile.TemporaryDirectory() as folder:
@@ -496,6 +516,8 @@ def run(job):
                             raise ValueError("Bu bir fotoğraf gönderisi, ses yok. MP4 / Foto seçip tekrar dene.")
                     else:
                         for item in items if job["pick"] else [info]:
+                            # Klasörde daha düşük kalitesi varsa yt-dlp "zaten inmiş" deyip atlamasın, üstüne yazsın
+                            ydl.params["overwrites"] = job["format"] == "mp4" and worse_copy_exists(ydl, item)
                             ydl.process_ie_result(item, download=True)
             if not job["files"] and job["format"] == "mp4" and not photo_link:
                 gallery(job, temp, cookies)
