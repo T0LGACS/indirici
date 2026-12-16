@@ -1,7 +1,13 @@
 {
   "addons": {
     "indirici@yerel": {
-      "updates": []
+      "updates": [
+        {
+          "version": "1.9",
+          "update_link": "https://raw.githubusercontent.com/T0LGACS/indirici/main/firefox/indirici-1.9.xpi",
+          "update_hash": "sha256:54804ad1732bb0a2178d206beb1f89c8099e389c9fca3db8449618323a4f30a7"
+        }
+      ]
     }
   }
 }
