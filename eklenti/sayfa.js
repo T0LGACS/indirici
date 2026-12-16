@@ -44,10 +44,14 @@
     ...['mp4', 'mp3'].map(format =>
       make('button', { type: 'button', textContent: format.toUpperCase(), onclick: () => send(target, format, list) })));
 
+  // Adreste list= olması yetmez (bozuk ya da silinmiş liste olabilir): YouTube listeyi yanda gerçekten gösteriyor mu?
+  // shortcut: YouTube'un masaüstü sayfa yapısına bağlı; YouTube değiştirirse satır çıkmaz, kutu yine çalışır
+  const listShown = () => !!document.querySelector('ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer');
+
   function show(url) {
     shownFor = url;
-    const list = listOf(url);
     const onListPage = new URL(url).pathname === '/playlist';
+    const list = onListPage || listShown() ? listOf(url) : null;
     rows.replaceChildren(
       ...(onListPage ? [] : [row('Bu videoyu indir:', url, false)]),
       ...(list ? [row(onListPage ? 'Bu listeyi indir:' : 'Tüm listeyi indir:', list, true)] : []));
@@ -84,11 +88,13 @@
   }
 
   // YouTube, Instagram gibi siteler sayfayı yenilemeden adres değiştiriyor, o yüzden adresi izliyoruz
+  // Liste paneli sayfa açıldıktan sonra yükleniyor, o yüzden onu da izliyoruz
   let last = null;
   setInterval(() => {
     const url = location.href;
-    if (url === last) return;
-    last = url;
+    const state = url + (listOf(url) && listShown());
+    if (state === last) return;
+    last = state;
     if (isVideoPage(url) && !dismissed.has(url)) show(url);
     else hide();
   }, 700);
