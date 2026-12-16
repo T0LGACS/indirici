@@ -2,7 +2,8 @@
 
 Link yapıştırınca YouTube, Instagram, TikTok, Kick, Twitch, X, Facebook, SoundCloud gibi sitelerden
 video (MP4), ses (MP3) ve fotoğraf indiren, kendi bilgisayarında çalışan küçük bir site.
-Canlı yayın kaydı, liste/kanal indirme ve video sayfalarında "indir" kutusu çıkaran bir tarayıcı eklentisi de var.
+Canlı yayın kaydı, listeden seçerek indirme ve YouTube, X, Instagram, TikTok, Kick gibi sitelerin kendi
+düğmelerinin yanına "indir" düğmesi ekleyen bir tarayıcı eklentisi (Chrome, Firefox) de var.
 
 Site sadece senin bilgisayarından açılır (http://localhost:8765), hiçbir sunucuya bağlı değildir.
 İndirmeyi [yt-dlp](https://github.com/yt-dlp/yt-dlp) ve [gallery-dl](https://github.com/mikf/gallery-dl) yapar.

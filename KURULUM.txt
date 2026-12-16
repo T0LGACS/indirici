@@ -15,8 +15,9 @@ KOLAY KURULUM (önerilen)
 3) Kurulum Python, FFmpeg ve Node.js'i kurar (izin sorarsa Evet de), indirme
    araçlarını kurar, masaüstüne kısayol koyar ve siteyi açar.
 4) Sonunda tarayıcı eklentisi için ne yapacağını ekranda yazar:
-   Firefox'ta açılan pencerede "Ekle"ye basman yeter; Chrome'da bir kere
-   klasör seçersin (adresi panoya kopyalanmış olur).
+   Firefox'ta açılan pencerede "Ekle"ye basman yeter (klasörde Mozilla'nın
+   imzaladığı sürüm varsa); Chrome'da bir kere klasör seçersin (adresi panoya
+   kopyalanmış olur).
 
 Bir şey ters giderse aşağıdaki elle kurulum adımlarını izle.
 
@@ -64,14 +65,21 @@ Linki sayfaya yapıştır (Ctrl+V), kendisi algılayıp indirir.
   - MP4 / Foto: video ya da fotoğraf
   - MP3: sadece ses
   - Canlı yayın linki: "Kaydı bitir"e basana kadar kaydeder.
-  - Liste ya da kanal: kaç video olduğunu söyleyip onay ister.
+  - Liste ya da kanal: kaç video olduğunu söyleyip onay ister. "Hepsini
+    indir" ya da "Seçerek indir" (videoların adları işaretli gelir,
+    istemediklerinin işaretini kaldırırsın).
+  - YouTube Mix'leri (otomatik "Mix" listeleri) inmez; YouTube izin vermiyor.
+    Şarkıları tek tek indir.
+Altta indirilenlerin listesi durur: "Klasörde göster", "Tekrar dene",
+"İptal et"; "Listeyi temizle" sadece listeyi temizler, dosyalar kalır.
 
 
 TARAYICI EKLENTİSİ (isteğe bağlı)
 
 YouTube, X, Instagram, TikTok ve Kick'te sitenin Beğen / Paylaş düğmelerinin
 yanına bir indir düğmesi ekler; basınca "Video indir" ve "Sadece ses"
-seçenekleri olan bir menü açılır. Twitch, Facebook gibi diğer sitelerde
+seçenekleri olan bir menü açılır. Gönderide sadece fotoğraf varsa menü
+"Fotoğrafı indir" / "Fotoğrafları indir" der. Twitch, Facebook gibi diğer sitelerde
 video sayfasında sağ altta yuvarlak bir indir düğmesi çıkar. Başka
 herhangi bir sitede araç çubuğundaki İndirici simgesine basarsan aynı menü
 o sayfada açılır.
@@ -80,31 +88,32 @@ ses seç" de çıkar: listedeki videolar işaretli gelir, istemediklerinin
 işaretini kaldırıp "İndir"e basarsın.
 X ve Instagram'da birden çok fotoğraflı gönderide menüde "Seçerek indir"
 çıkar: fotoğraflar küçük önizlemelerle gelir, istemediklerine dokunup
-"İndir"e basarsın. Sitede yapıştırılan listelerde de
-"Seçerek indir" ile aynısını yapabilirsin.
-Eklenti sadece linki bilgisayardaki siteye gönderir; site açık olmalı.
+"İndir"e basarsın.
+Eklenti linki (ve sen onaylarsan o sitenin oturum çerezlerini, bkz. 4.
+bölüm) sadece bilgisayardaki siteye gönderir; site açık olmalı.
 
 Kurmak için (Chrome, Edge, Brave):
   a) Adres çubuğuna chrome://extensions yaz (Edge'de edge://extensions).
   b) Sağ üstteki "Geliştirici modu"nu aç.
   c) "Paketlenmemiş öğe yükle" de ve bu klasördeki "eklenti" klasörünü seç.
 Eklenti klasörünü silme ya da taşıma; taşırsan aynı adımlarla yeniden yükle.
-Açık sekmelerde kutu, sayfa yenilenince çıkar.
+Zaten açık olan sekmelerde düğmeler, sayfa yenilenince çıkar.
 
 Firefox'ta (128 ve sonrası):
-  a) Adres çubuğuna about:debugging#/runtime/this-firefox yaz.
-  b) "Geçici Eklenti Yükle" de, "eklenti" klasöründeki manifest.json'ı seç.
-  c) Kutu çıkmazsa ya da "izin ver" derse: araç çubuğundaki eklenti
-     simgesine bas ve çıkan izin sorusuna "İzin ver" de.
-DİKKAT: Firefox, Mozilla'nın imzalamadığı eklentileri kalıcı kurdurmuyor.
-Bu yüzden eklenti Firefox kapanınca silinir, her açılışta (a) ve (b)'yi
-tekrarlaman gerekir. Chrome, Edge ve Brave'de böyle bir sorun yok.
+  a) "firefox" klasöründeki indirici-<sürüm>.xpi dosyasını (en büyük
+     sürümü) Firefox penceresine sürükle, "Ekle"ye bas. Mozilla'nın imzaladığı
+     sürüm olduğu için kalıcı kurulur. (kur.bat bunu kendisi açar.)
+  b) Düğmeler çıkmazsa: about:addons > İndirici > İzinler'de site izinlerini
+     aç ya da araç çubuğundaki eklenti simgesine basıp "İzin ver" de.
+"firefox" klasöründe henüz imzalı dosya yoksa geçici yükleyebilirsin:
+about:debugging#/runtime/this-firefox > "Geçici Eklenti Yükle" > "eklenti"
+klasöründeki manifest.json. Bu yol Firefox kapanınca silinir.
 
 
 4. GİRİŞ İSTEYEN VİDEOLAR (isteğe bağlı: Facebook, gizli Instagram hesapları)
 
 Site normalde hiçbir hesaba giriş yapmaz, sadece herkese açık videoları indirir.
-Eklentiyle indirirken site "giriş istiyor" derse kutuda "Hesabınla dene"
+Eklentiyle indirirken site "giriş istiyor" derse menüde "Hesabınla dene"
 düğmesi çıkar. Basınca riskler yazılır; "Anladım, hesabımla indir" dersen
 eklenti tarayıcındaki o sitenin oturum çerezlerini İndirici'ye verir ve
 indirmeyi tekrar dener. Sadece o sitenin çerezleri alınır.
@@ -128,10 +137,13 @@ GÜNCELLEME
 Yeni sürüm çıkınca sitenin en üstünde "Yeni sürüm var" yazar. "Güncelle"ye
 bas; site yeni dosyaları GitHub'dan alıp birkaç saniyede yeniden açılır.
 Süren indirme varken güncellemez, önce bitmesini bekler.
-Chrome'daki eklenti, yeni dosyaları gördükten sonra en geç yarım saat
-içinde kendini yeniler (beklemek istemezsen chrome://extensions'da
-İndirici'nin yenile simgesine bas). Firefox'taki imzalı eklenti kendini
-yenilemez; yeni imzalı sürümü kurman gerekir.
+Chrome'daki eklenti yeni dosyaları görünce kendini yeniler: bir video
+sitesi açtığında hemen, en geç yarım saat içinde (beklemek istemezsen
+chrome://extensions'da İndirici'nin yenile simgesine bas). Açık sekmeler yeni
+hâli sayfa yenilenince alır.
+Firefox'taki imzalı eklenti yeni sürümü GitHub'dan kendisi alır (Firefox
+günde bir bakar). Bu, güncelleme adresini içeren ilk imzalı sürümden
+itibaren geçerlidir; ondan eski bir sürüm kuruluysa yenisini bir kere elle kur.
 
 
 KALDIRMA
