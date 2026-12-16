@@ -1,0 +1,583 @@
+"""Link yapıştır, insin. Sadece bu bilgisayardan açılır: http://localhost:8765"""
+import ctypes
+import gc
+import io
+import itertools
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from ctypes import wintypes
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
+
+import yt_dlp
+from yt_dlp.utils import DownloadCancelled, determine_ext, sanitize_filename
+
+PORT = 8765
+HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+OUT = Path.home() / "Downloads" / "video-indir"
+TEMP = OUT / ".gecici"
+LIST_LIMIT = 500
+PHOTO_LIMIT = 50
+# Kullanıcının kendi tarayıcı oturumu: giriş isteyen videolar için (KURULUM.txt). Kimseyle paylaşılmamalı.
+COOKIES = Path(__file__).with_name("cerezler.txt")
+PAGE = Path(__file__).with_name("index.html")
+HERE = Path(__file__).resolve().parent
+REPO = "T0LGACS/indirici"
+BUSY = {"queued", "looking", "downloading", "recording", "photos", "processing", "confirm"}
+
+# shortcut: liste bellekte durur, sunucu kapanınca silinir (dosyalar kalır); kalıcı geçmiş istenirse dosyaya yaz
+jobs = {}
+ids = itertools.count(1)
+pool = ThreadPoolExecutor(max_workers=3)
+space_lock = threading.Lock()
+
+LOGIN_HINT = " Kendi hesabınla görebiliyorsan KURULUM.txt'deki çerez adımını yap."
+LOGIN = "Site bu video için giriş istiyor." + LOGIN_HINT
+
+ERRORS = [
+    ("unable to obtain file audio codec", "Bu videoda ses yok, MP3 çıkarılamadı. MP4 / Foto seçip tekrar dene."),
+    ("no video formats found", "Burada inecek video ya da ses yok."),
+    ("unsupported url", "Bu sayfada indirilebilir bir video bulunamadı."),
+    ("drm", "Bu video kopya korumalı (DRM), inmez."),
+    ("not currently live", "Kanal şu an yayında değil. Tek bir video ya da klip linki yapıştır."),
+    ("offline", "Kanal şu an yayında değil. Tek bir video ya da klip linki yapıştır."),
+    ("will begin in", "Yayın henüz başlamadı. Başlayınca tekrar dene."),
+    ("premieres in", "Video henüz yayınlanmadı. Yayınlanınca tekrar dene."),
+    ("follow this account", "Bu gönderi gizli bir hesaba ait, sadece takipçileri görebiliyor. Kendi hesabınla görebiliyorsan KURULUM.txt'deki çerez adımını yap."),
+    ("private", "Bu video gizli, inmez."),
+    ("subscriber", "Bu video sadece abonelere açık."),
+    ("not a bot", "Site şu an bizi bot sandı. Biraz sonra tekrar dene."),
+    ("login", LOGIN),
+    ("logged-in", LOGIN),
+    ("authentication", LOGIN),
+    ("not found", "Video bulunamadı. Silinmiş ya da süresi dolmuş olabilir."),
+    ("404", "Video bulunamadı. Silinmiş ya da süresi dolmuş olabilir."),
+]
+
+
+def explain(message):
+    low = message.lower()
+    for needle, text in ERRORS:
+        if needle in low:
+            return text
+    return "İnmedi: " + message.removeprefix("ERROR: ").split("\n")[0][:200]
+
+
+def percent(done_parts, parts, d):
+    if d.get("fragment_count"):
+        part = (d.get("fragment_index") or 0) / d["fragment_count"]
+    else:
+        total = d.get("total_bytes") or d.get("total_bytes_estimate")
+        part = (d.get("downloaded_bytes") or 0) / total if total else 0
+    return round(min(100, 100 * (done_parts + min(part, 1)) / max(parts, 1)), 1)
+
+
+def valid_url(url):
+    if not isinstance(url, str) or len(url) > 2000:
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
+
+
+def flatten(entries):
+    for entry in entries or []:
+        if not entry:
+            continue
+        if entry.get("_type") == "playlist":
+            yield from flatten(entry.get("entries"))
+        else:
+            yield entry
+
+
+def expected_bytes(info):
+    """İnecek boyut; site söylemiyorsa bit hızı x süre, o da yoksa 0 (bilinmiyor)."""
+    return sum(
+        f.get("filesize") or f.get("filesize_approx")
+        or (f.get("tbr") or 0) * 125 * (info.get("duration") or 0)
+        for f in info.get("requested_formats") or [info]
+    )
+
+
+def reserve_space(job, items):
+    """Yer yetmeyecekse indirmeyi hiç başlatmaz; aynı anda inenlerin payını da sayar."""
+    # Görüntü ve ses birleşirken dosyanın ikinci kopyası oluşur
+    need = 2 * sum(expected_bytes(i) for i in items)
+    with space_lock:
+        # İndirme bitince payın yarısı zaten diske yazılmış olur
+        others = sum(j["need"] * (1 - j["percent"] / 200) for j in list(jobs.values()))
+        free = max(0, shutil.disk_usage(OUT).free - others)
+        if need > free:
+            raise ValueError(
+                f"Diskte yer yetmiyor. Bu indirme geçici olarak yaklaşık {need / 1024**3:.0f} GB istiyor, "
+                f"kullanılabilir {free / 1024**3:.0f} GB var. Yer açıp tekrar dene."
+            )
+        job["need"] = need
+
+
+def add_job(url, kind, title=None, parent=None):
+    job = {
+        "id": next(ids), "parent": parent, "url": url, "format": kind, "state": "queued",
+        "title": title, "percent": 0, "speed": None, "eta": None, "seconds": 0, "bytes": 0,
+        "count": 0, "error": None, "files": [], "cancel": False, "need": 0,
+    }
+    jobs[job["id"]] = job
+    pool.submit(run, job)
+    return job
+
+
+def record(job, info, base):
+    """Canlı yayını 'Kaydı bitir' denene ya da yayın bitene kadar kaydeder."""
+    try:
+        streams = [
+            f for f in info.get("formats") or []
+            if "m3u8" in (f.get("protocol") or "") and "none" not in (f.get("vcodec"), f.get("acodec"))
+        ]
+        if not streams:
+            raise ValueError("Bu sitenin canlı yayını kaydedilemiyor.")
+        stream = streams[-1]
+        mp3 = job["format"] == "mp3"
+        # MKV yarıda kesilse de açılır: site kapansa bile o ana kadarki kayıt diskte kalır
+        target = Path(f"{base} {datetime.now():%Y-%m-%d %H.%M.%S}.{'mp3' if mp3 else 'mkv'}")
+        output = ["-vn", "-c:a", "libmp3lame", "-q:a", "0"] if mp3 else ["-map", "0:v:0", "-map", "0:a:0", "-c", "copy"]
+        headers = "".join(f"{k}: {v}\r\n" for k, v in (stream.get("http_headers") or {}).items())
+        process = subprocess.Popen(
+            ["ffmpeg", "-v", "error", "-nostats", "-progress", "pipe:1", "-rw_timeout", "30000000",
+             "-headers", headers, "-i", stream["url"], *output, "-n", str(target)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        job["state"] = "recording"
+        stopping, problem = False, ""
+        for line in process.stdout:
+            key, _, value = line.strip().partition("=")
+            if key == "out_time_us" and value.isdigit():
+                job["seconds"] = int(value) // 1_000_000
+            elif key == "total_size" and value.isdigit():
+                job["bytes"] = int(value)
+            elif not re.fullmatch(r"\w+", key):
+                problem = line.strip()
+            if job["cancel"] and not stopping:
+                stopping = True
+                try:
+                    process.stdin.write("q")
+                    process.stdin.flush()
+                except OSError:
+                    pass  # ffmpeg tam o sırada kendisi bitti
+        process.wait()
+        if not target.exists() or not target.stat().st_size:
+            raise ValueError("Yayın kaydedilemedi. " + problem[:200])
+        if not mp3:
+            job["state"] = "processing"
+            final = target.with_name(target.name.removesuffix(".mkv") + ".mp4")
+            done = subprocess.run(
+                ["ffmpeg", "-v", "error", "-n", "-i", str(target), "-map", "0", "-c", "copy", "-movflags", "+faststart", str(final)],
+                stdin=subprocess.DEVNULL, capture_output=True,
+            )
+            if done.returncode == 0:
+                target.unlink()
+                target = final
+            else:
+                final.unlink(missing_ok=True)  # MKV kayıt duruyor, o da izlenir
+        job["files"].append(str(target))
+        job.update(state="done", percent=100)
+    except ValueError as error:
+        job.update(state="error", error=str(error))
+    except Exception as error:
+        job.update(state="error", error=explain(str(error)))
+
+
+def save_photos(job, ydl, items):
+    for item in items:
+        if job["cancel"]:
+            raise DownloadCancelled
+        job["state"] = "photos"
+        url = item["thumbnail"]
+        name = (item.get("title") or "Instagram").replace("Video by", "Fotoğraf")[:80]
+        target = OUT / sanitize_filename(f"{name} [{item['id']}].{determine_ext(url, 'jpg')}")
+        with ydl.urlopen(url) as response:
+            target.write_bytes(response.read())
+        job["files"].append(str(target))
+        job["count"] += 1
+
+
+def gallery(job, temp, cookies=None):
+    """Fotoğrafları gallery-dl ile indirir; bir şey indiyse dosyaları OUT içine taşır."""
+    folder = temp / "foto"
+    process = subprocess.Popen(
+        [sys.executable, "-m", "gallery_dl", "--config-ignore", "-q", "--windows-filenames",
+         "--range", f"1-{PHOTO_LIMIT}", "-D", str(folder),
+         *(["--cookies", cookies] if cookies else []), "--", job["url"]],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    while process.poll() is None:
+        if job["cancel"]:
+            process.kill()
+            process.wait()
+            raise DownloadCancelled
+        job["count"] = len(list(folder.glob("*"))) if folder.exists() else 0
+        if job["count"]:
+            job["state"] = "photos"
+        time.sleep(0.3)
+    for file in sorted(folder.glob("*")) if folder.exists() else []:
+        if file.suffix != ".part":
+            target = OUT / file.name
+            os.replace(file, target)
+            job["files"].append(str(target))
+
+
+class Log:
+    def __init__(self):
+        self.errors = []
+
+    def debug(self, message):
+        pass
+
+    info = warning = debug
+
+    def error(self, message):
+        self.errors.append(message)
+
+
+def run(job):
+    log = Log()
+    temp = TEMP / str(job["id"])
+    finished = set()
+
+    def check_cancel():
+        if job["cancel"]:
+            raise DownloadCancelled
+
+    def on_progress(d):
+        check_cancel()
+        info = d["info_dict"]
+        if d["status"] == "finished":
+            finished.add(d["filename"])
+        elif d["status"] == "downloading":
+            parts = len(info.get("requested_formats") or [1])
+            job.update(
+                state="downloading",
+                percent=percent(len(finished) % parts, parts, d),
+                speed=d.get("speed"),
+                eta=d.get("eta"),
+            )
+
+    def on_postprocess(d):
+        if d["postprocessor"] == "MoveFiles":
+            if d["status"] == "finished":
+                # Buradaki yol taşınmadan önceki yol; dosya aynı adla OUT içine gider
+                job["files"].append(str(OUT / Path(d["info_dict"]["filepath"]).name))
+        elif d["status"] == "started":
+            job["state"] = "processing"
+
+    cookies = None
+    if COOKIES.exists():
+        # Kopya: yt-dlp çerez dosyasına geri yazıyor, aynı anda inen işler asıl dosyayı bozmasın
+        temp.mkdir(parents=True, exist_ok=True)
+        cookies = str(shutil.copy(COOKIES, temp / COOKIES.name))
+
+    options = {
+        "cookiefile": cookies,
+        "paths": {"home": str(OUT), "temp": str(temp)},
+        "outtmpl": "%(title).80B [%(id)s].%(ext)s",
+        "noplaylist": True,
+        "extract_flat": "in_playlist",
+        "playlistend": LIST_LIMIT,
+        # Kolajdaki bir fotoğraf yanındaki videoları engellemesin; hatalar log'da toplanır
+        # (True olursa MP3'e çevrilemeyen video da "indi" sayılıyor)
+        "ignoreerrors": "only_download",
+        "js_runtimes": {"node": {}},
+        "concurrent_fragment_downloads": 16,
+        "logger": log,
+        "color": "never",
+        "progress_hooks": [on_progress],
+        "postprocessor_hooks": [on_postprocess],
+    }
+    host = urlsplit(job["url"]).hostname
+    instagram = host == "instagram.com" or host.endswith(".instagram.com")
+    if instagram:
+        options["ignore_no_formats_error"] = True  # fotoğraflar "videosuz gönderi" olarak gelir
+    if job["format"] == "mp3":
+        options["format"] = "bestaudio/best"
+        options["postprocessors"] = [
+            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "0"}
+        ]
+    else:
+        # H.264 her oynatıcıda açılır, o yüzden çözünürlükten önce gelir
+        options["format_sort"] = ["vcodec:h264", "res:1080", "acodec:aac"]
+        options["merge_output_format"] = "mp4"
+        options["postprocessors"] = [{"key": "FFmpegVideoRemuxer", "preferedformat": "m4a>m4a/mp3>mp3/opus>opus/mp4"}]
+
+    try:
+        check_cancel()
+        job["state"] = "looking"
+        photo_link = job["format"] == "mp4" and "/photo/" in urlsplit(job["url"]).path
+        if photo_link:
+            gallery(job, temp, cookies)
+        if not job["files"]:
+            with yt_dlp.YoutubeDL(options) as ydl:
+                info = ydl.extract_info(job["url"], download=False)
+                check_cancel()
+                if info:
+                    job["title"] = info.get("title") or job["title"]
+                    items = list(flatten(info["entries"])) if info.get("_type") == "playlist" else [info]
+                    if any(i.get("_type") in ("url", "url_transparent") for i in items):
+                        job["entries"] = [
+                            (url, i.get("title")) for i in items
+                            if valid_url(url := i.get("webpage_url") or i.get("url"))
+                        ][:LIST_LIMIT]
+                        job.update(state="confirm", count=len(job["entries"]))
+                        return
+                    if info.get("is_live"):
+                        if job["parent"]:
+                            raise ValueError("Canlı yayın, listeden atlandı. Kaydetmek için linkini ayrıca yapıştır.")
+                        base = ydl.prepare_filename(info, outtmpl="%(title).80B [%(id)s]")
+                        # Ayrı iş parçacığı: saatlerce süren kayıt indirme sırasını tıkamasın
+                        threading.Thread(target=record, args=(job, info, base), daemon=True).start()
+                        return
+                    reserve_space(job, items)
+                    photos = [i for i in items if instagram and not i.get("formats") and i.get("thumbnail")]
+                    if photos:
+                        for item in items:
+                            if item.get("formats"):
+                                ydl.process_ie_result(item, download=True)
+                        if job["format"] == "mp4":
+                            save_photos(job, ydl, photos)
+                        elif not job["files"]:
+                            raise ValueError("Bu bir fotoğraf gönderisi, ses yok. MP4 / Foto seçip tekrar dene.")
+                    else:
+                        ydl.process_ie_result(info, download=True)
+            if not job["files"] and job["format"] == "mp4" and not photo_link:
+                gallery(job, temp, cookies)
+        if not job["files"]:
+            raise ValueError(explain(log.errors[-1]) if log.errors else "Burada inecek bir şey bulunamadı.")
+        job.update(state="done", percent=100)
+    except DownloadCancelled:
+        job["state"] = "cancelled"
+    except ValueError as error:
+        job.update(state="error", error=str(error))
+    except Exception as error:
+        job.update(state="error", error=explain(str(error)))
+    finally:
+        # İptalde yarım dosya yt-dlp nesnelerinde açık kalıyor, Windows açık dosyayı sildirmez
+        gc.collect()
+        shutil.rmtree(temp, ignore_errors=True)
+        job["need"] = 0
+
+
+def show_in_folder(path):
+    """Dosyayı Gezgin'de seçili gösterir ve pencereyi öne getirir."""
+    subprocess.Popen(f'explorer /select,"{path}"')
+    # Penceresiz çalışan program başka pencereyi öne alamaz (Windows kuralı); Alt tuşu bu kilidi açar
+    user32 = ctypes.windll.user32
+    found = []
+
+    def collect(hwnd, _):
+        name = ctypes.create_unicode_buffer(64)
+        title = ctypes.create_unicode_buffer(260)
+        user32.GetClassNameW(hwnd, name, 64)
+        user32.GetWindowTextW(hwnd, title, 260)
+        if name.value == "CabinetWClass" and title.value.startswith(Path(path).parent.name):
+            found.append(hwnd)
+        return True
+
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(collect)
+    for _ in range(30):  # Gezgin penceresi en geç 3 saniyede açılır
+        time.sleep(0.1)
+        user32.EnumWindows(callback, 0)
+        if found:
+            user32.keybd_event(0x12, 0, 0, 0)
+            user32.keybd_event(0x12, 0, 2, 0)
+            user32.ShowWindow(found[0], 9)  # simge durumundaysa geri getir
+            user32.SetForegroundWindow(found[0])
+            return
+
+
+def public(job):
+    return {k: v for k, v in job.items() if k not in ("cancel", "entries", "need")} | {"files": [Path(f).name for f in job["files"]]}
+
+
+# --- Güncelleme: GitHub'daki surum.txt daha yeniyse sitede düğme çıkar ---
+def version_tuple(text):
+    try:
+        return tuple(int(part) for part in text.strip().split("."))
+    except ValueError:
+        return ()
+
+
+def local_version():
+    return (HERE / "surum.txt").read_text(encoding="utf-8").strip()
+
+
+update_check = {"time": 0, "latest": None}
+
+
+def latest_version():
+    # Saatte bir sor: sayfa her açıldığında GitHub'a gitmesin
+    if time.time() - update_check["time"] > 3600:
+        update_check["time"] = time.time()
+        try:
+            with urllib.request.urlopen(f"https://raw.githubusercontent.com/{REPO}/main/surum.txt", timeout=5) as r:
+                update_check["latest"] = r.read(32).decode().strip()
+        except (OSError, UnicodeDecodeError):
+            update_check["latest"] = None
+    return update_check["latest"]
+
+
+def unpack(data):
+    """GitHub zip'inden {göreli yol: içerik}. Klasör dışına yazmaya çalışan girişleri atar."""
+    files = {}
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            parts = PurePosixPath(info.filename).parts[1:]  # baştaki "indirici-main/"
+            if info.is_dir() or not parts or any(p in ("..", "") or ":" in p or "\\" in p for p in parts):
+                continue
+            files[Path(*parts)] = z.read(info)
+    if Path("sunucu.py") not in files or Path("surum.txt") not in files:
+        raise ValueError("Güncelleme paketi eksik geldi.")
+    return files
+
+
+def install_update():
+    with urllib.request.urlopen(f"https://codeload.github.com/{REPO}/zip/refs/heads/main", timeout=60) as r:
+        data = r.read(50_000_000)
+    for rel, content in unpack(data).items():
+        target = HERE / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+
+
+def restart():
+    time.sleep(0.5)  # cevap tarayıcıya ulaşsın
+    server.shutdown()
+    server.server_close()
+    subprocess.Popen([str(Path(sys.executable).with_name("pythonw.exe")), str(HERE / "sunucu.py"), "--tarayici-acma"],
+                     cwd=HERE, creationflags=subprocess.CREATE_NO_WINDOW)
+    os._exit(0)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.headers.get("Host") not in HOSTS:
+            return self.reply(403, {"error": "Yasak"})
+        if self.path == "/":
+            return self.reply(200, PAGE.read_bytes(), "text/html")
+        if self.path == "/api/jobs":
+            return self.reply(200, [public(j) for j in reversed(list(jobs.values()))])
+        if self.path == "/api/update":
+            current, latest = local_version(), latest_version()
+            newer = bool(latest) and version_tuple(latest) > version_tuple(current)
+            return self.reply(200, {"current": current, "latest": latest, "available": newer})
+        self.reply(404, {"error": "Yok"})
+
+    def do_POST(self):
+        # Host ve JSON şartı, gezdiğin başka bir sitenin bu sunucuya gizlice iş yaptırmasını engeller
+        if self.headers.get("Host") not in HOSTS or self.headers.get("Content-Type") != "application/json":
+            return self.reply(403, {"error": "Yasak"})
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= size <= 10_000:
+                raise ValueError
+            body = json.loads(self.rfile.read(size) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return self.reply(400, {"error": "Geçersiz istek"})
+
+        if self.path == "/api/jobs":
+            if not valid_url(body.get("url")) or body.get("format") not in ("mp4", "mp3"):
+                return self.reply(400, {"error": "Bu geçerli bir link değil."})
+            job = add_job(body["url"], body["format"])
+            return self.reply(201, public(job))
+
+        if self.path == "/api/clear":
+            # Sadece listeden siler; dosyalar klasörde kalır. Süren ve onay bekleyen işler kalır.
+            busy = BUSY
+            snapshot = list(jobs.values())
+            for job in snapshot:
+                kids_busy = any(j["parent"] == job["id"] and j["state"] in busy for j in snapshot)
+                if job["state"] not in busy and not kids_busy:
+                    jobs.pop(job["id"], None)
+            return self.reply(200, {})
+
+        if self.path == "/api/update":
+            if any(j["state"] in BUSY - {"confirm"} for j in list(jobs.values())):
+                return self.reply(409, {"error": "Önce süren indirmeler bitsin, sonra güncelle."})
+            try:
+                install_update()
+            except (OSError, ValueError, zipfile.BadZipFile) as e:
+                return self.reply(502, {"error": f"Güncelleme indirilemedi: {e}"})
+            threading.Thread(target=restart).start()
+            return self.reply(200, {})
+
+        match = re.fullmatch(r"/api/jobs/(\d+)/(cancel|show|accept)", self.path)
+        job = jobs.get(int(match[1])) if match else None
+        if not job:
+            return self.reply(404, {"error": "Yok"})
+        if match[2] == "cancel":
+            for target in [job, *(j for j in list(jobs.values()) if j["parent"] == job["id"])]:
+                target["cancel"] = True
+                if target["state"] in ("queued", "confirm"):
+                    target["state"] = "cancelled"
+        elif match[2] == "accept":
+            # pop tek seferliktir: düğmeye iki kez basılırsa liste iki kez eklenmez
+            for url, title in job.pop("entries", []) if job["state"] == "confirm" else []:
+                job["state"] = "list"
+                add_job(url, job["format"], title, job["id"])
+        elif job["files"] and Path(job["files"][0]).exists():
+            threading.Thread(target=show_in_folder, args=(job["files"][0],), daemon=True).start()
+        else:
+            return self.reply(404, {"error": "Dosya yerinde yok. Silinmiş ya da taşınmış."})
+        self.reply(200, public(job))
+
+
+class Server(ThreadingHTTPServer):
+    # Windows'ta açık kalırsa aynı portta iki sunucu birden çalışabiliyor
+    allow_reuse_address = False
+
+
+if __name__ == "__main__":
+    if sys.stderr is None:
+        # Penceresiz (pythonw) çalışınca çıktı gidecek yer yok; yt-dlp uyarı yazarken çökmesin
+        sys.stdout = sys.stderr = open(Path(__file__).with_name("sunucu.log"), "a", encoding="utf-8", buffering=1)
+    address = f"http://localhost:{PORT}"
+    open_browser = "--tarayici-acma" not in sys.argv
+    try:
+        server = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        print(f"Zaten açık: {address}")
+        if open_browser:
+            webbrowser.open(address)
+        sys.exit()
+    shutil.rmtree(TEMP, ignore_errors=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    print(f"Site açık: {address}\nKapatmak için bu pencereyi kapat.", flush=True)
+    if open_browser:
+        webbrowser.open(address)
+    server.serve_forever()

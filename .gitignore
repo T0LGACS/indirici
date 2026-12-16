@@ -1,0 +1,7 @@
+# Kişisel: hesap oturumu ve kayıtlar asla depoya girmez
+cerezler.txt
+*.cookies.txt
+sunucu.log
+__pycache__/
+*.zip
+*.xpi

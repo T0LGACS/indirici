@@ -1,0 +1,116 @@
+İNDİRİCİ - KURULUM
+
+Link yapıştırınca YouTube, Instagram, TikTok, Kick, Twitch, X, Facebook gibi
+sitelerden video, ses (MP3) ve fotoğraf indiren, bilgisayarında çalışan bir site.
+Sadece bu bilgisayardan açılır: http://localhost:8765
+Dosyalar İndirilenler içindeki video-indir klasörüne iner.
+
+
+1. GEREKLİ PROGRAMLAR (bir kere)
+
+Başlat menüsünde "PowerShell"e normal tıklayarak aç. "Yönetici olarak
+çalıştır" DEME: yönetici penceresinde FFmpeg "not permitted from an
+administrator context" hatası verip kurulmuyor, Python da başka yere kurulabiliyor.
+Pencerenin başlığında "Administrator" / "Yönetici" yazmamalı.
+
+Şu üç satırı sırayla çalıştır (soru sorarsa Y ile onayla):
+
+    winget install --exact --id Python.Python.3.12
+    winget install --exact --id Gyan.FFmpeg
+    winget install --exact --id OpenJS.NodeJS.LTS
+
+Bitince PowerShell penceresini kapatıp yeni bir tane aç ve şunları yaz,
+üçü de bir sürüm numarası göstermeli:
+
+    python --version
+    ffmpeg -version
+    node --version
+
+
+2. KISAYOLLARI KUR (bir kere)
+
+Bu klasörü kalıcı bir yere koy (Masaüstü ya da Belgeler olur; İndirilenler
+içinde bırakma). Sonra klasördeki "kisayol.ps1" dosyasına sağ tıkla ve
+"PowerShell ile çalıştır" de.
+
+Bu adım indirme araçlarını kurar ve iki kısayol ekler:
+  - Masaüstünde "Indirici": siteyi tarayıcıda açar.
+  - Bilgisayar açılışında: site arka planda kendiliğinden başlar, pencere açmaz.
+
+Klasörü sonradan taşırsan kisayol.ps1'i yeniden çalıştır.
+
+
+3. KULLANIM
+
+Masaüstündeki "Indirici"ye tıkla ya da tarayıcıda http://localhost:8765 aç.
+Linki sayfaya yapıştır (Ctrl+V), kendisi algılayıp indirir.
+  - MP4 / Foto: video ya da fotoğraf
+  - MP3: sadece ses
+  - Canlı yayın linki: "Kaydı bitir"e basana kadar kaydeder.
+  - Liste ya da kanal: kaç video olduğunu söyleyip onay ister.
+
+
+TARAYICI EKLENTİSİ (isteğe bağlı)
+
+YouTube, Instagram, TikTok, Kick, Twitch, X, Facebook gibi sitelerde bir
+video açınca sağ altta "Bu videoyu indir: MP4 / MP3" kutusu çıkar. Başka
+sitelerde eklenti simgesine basınca o sayfa MP4 olarak indirilir.
+Eklenti sadece linki bilgisayardaki siteye gönderir; site açık olmalı.
+
+Kurmak için (Chrome, Edge, Brave):
+  a) Adres çubuğuna chrome://extensions yaz (Edge'de edge://extensions).
+  b) Sağ üstteki "Geliştirici modu"nu aç.
+  c) "Paketlenmemiş öğe yükle" de ve bu klasördeki "eklenti" klasörünü seç.
+Eklenti klasörünü silme ya da taşıma; taşırsan aynı adımlarla yeniden yükle.
+Açık sekmelerde kutu, sayfa yenilenince çıkar.
+
+Firefox'ta (128 ve sonrası):
+  a) Adres çubuğuna about:debugging#/runtime/this-firefox yaz.
+  b) "Geçici Eklenti Yükle" de, "eklenti" klasöründeki manifest.json'ı seç.
+  c) Kutu çıkmazsa ya da "izin ver" derse: araç çubuğundaki eklenti
+     simgesine bas ve çıkan izin sorusuna "İzin ver" de.
+DİKKAT: Firefox, Mozilla'nın imzalamadığı eklentileri kalıcı kurdurmuyor.
+Bu yüzden eklenti Firefox kapanınca silinir, her açılışta (a) ve (b)'yi
+tekrarlaman gerekir. Chrome, Edge ve Brave'de böyle bir sorun yok.
+
+
+4. GİRİŞ İSTEYEN VİDEOLAR (isteğe bağlı: Facebook, gizli Instagram hesapları)
+
+Site normalde hiçbir hesaba giriş yapmaz, sadece herkese açık videoları indirir.
+"Site bu video için giriş istiyor" diyorsa ve video senin hesabında açılıyorsa:
+
+  a) Chrome'a "Get cookies.txt LOCALLY" eklentisini kur.
+     DİKKAT: Adında "LOCALLY" olmayan "Get cookies.txt" eklentisi zararlı
+     olduğu için mağazadan kaldırıldı; onu kurma. Firefox'ta "cookies.txt"
+     eklentisi var.
+  b) Tarayıcıda facebook.com'u aç (giriş yapmış ol), eklentiye tıkla,
+     "Export" ile sadece bu sitenin çerezlerini indir.
+  c) İnen dosyanın adını "cerezler.txt" yap ve bu klasöre koy.
+     Birden fazla site için (ör. Facebook ve Instagram) ikinci dosyanın
+     satırlarını aynı dosyanın sonuna yapıştır.
+
+Bilmen gerekenler:
+  - cerezler.txt hesabının açık oturumudur. Kimseye gönderme; bu klasörü
+    birine verirken içinden sil. Ele geçiren hesabına girebilir.
+  - Siteler otomatik indirmeyi sevmez; hesabın geçici ya da kalıcı
+    kısıtlanabilir. Az ve tek tek indir, mümkünse yedek hesap kullan.
+  - Tarayıcıdan çıkış yaparsan çerezler geçersiz olur, dosyayı yenilemen gerekir.
+  - Çerezi kullanmayı bırakmak için cerezler.txt'yi silmen yeterli.
+
+
+GÜNCELLEME
+
+Yeni sürüm çıkınca sitenin en üstünde "Yeni sürüm var" yazar. "Güncelle"ye
+bas; site yeni dosyaları GitHub'dan alıp birkaç saniyede yeniden açılır.
+Süren indirme varken güncellemez, önce bitmesini bekler.
+Eklentiyi de güncellemek için: chrome://extensions'da İndirici'nin
+yenile simgesine bas.
+
+
+SORUN ÇIKARSA
+
+  - Site açılmıyorsa: klasördeki "baslat.bat" dosyasını çalıştır, siyah
+    pencerede hatayı görürsün. "sunucu.log" dosyasına da bakabilirsin.
+  - Bir site çalışmayı bırakırsa: bilgisayarı yeniden başlat, araçlar açılışta
+    kendini günceller.
+  - Siteyi kapatmak için: Görev Yöneticisi > Ayrıntılar > pythonw.exe

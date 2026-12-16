@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>İndirici</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --site: #0f4c5c; --on-site: #fff; --ink: #15252b; --soft: #52656c; --track: #e9eef0; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #fff; color: var(--ink);
+    font: 17px/1.5 Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+  }
+  main, .top > div { max-width: 1040px; margin: 0 auto; padding-inline: clamp(20px, 5vw, 48px); }
+  .top { background: var(--site); color: var(--on-site); transition: background-color .35s, color .35s; }
+  .top > div { padding-block: clamp(40px, 10vh, 104px) clamp(32px, 6vh, 64px); }
+  h1 {
+    margin: 0 0 28px; font-size: clamp(52px, 11vw, 124px); line-height: .92; font-weight: 700;
+    font-stretch: 75%; letter-spacing: -.02em; text-wrap: balance;
+  }
+  form { display: flex; flex-wrap: wrap; gap: 10px; }
+  #link {
+    flex: 1 1 320px; min-width: 0; height: 64px; padding: 0 20px; border: 0; border-radius: 6px;
+    background: #fff; color: var(--ink); font: inherit; font-size: 20px;
+  }
+  #link::placeholder { color: var(--soft); }
+  fieldset { display: flex; margin: 0; padding: 0; border: 2px solid currentColor; border-radius: 6px; overflow: hidden; }
+  fieldset label { position: relative; display: grid; cursor: pointer; }
+  fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  fieldset span { display: grid; place-items: center; min-width: 76px; height: 60px; padding: 0 16px; font-size: 20px; }
+  fieldset input:checked + span { background: var(--on-site); color: var(--site); }
+  form button { height: 64px; padding: 0 28px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; font: inherit; font-size: 20px; cursor: pointer; }
+  #note { min-height: 1.5em; margin: 16px 0 0; }
+  :focus-visible, fieldset input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+  fieldset input:focus-visible + span { outline-offset: -6px; outline-color: currentColor; }
+
+  #update { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 0; padding: 12px clamp(20px, 5vw, 48px); background: var(--ink); color: #fff; }
+  #update[hidden] { display: none; }
+  #update button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+  #update :focus-visible { outline-color: #fff; }
+  main { padding-block: 28px 64px; }
+  #empty { color: var(--soft); max-width: 60ch; }
+  #clear { display: block; margin: 0 0 12px auto; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  li { position: relative; display: flex; align-items: center; gap: 20px; padding: 16px 20px; background: var(--track); border-left: 10px solid var(--job); overflow: hidden; }
+  .fill { position: absolute; inset: 0; background: color-mix(in srgb, var(--job) 32%, #fff); transform-origin: left; transition: transform .6s linear; }
+  .text, .act { position: relative; }
+  .text { flex: 1; min-width: 0; }
+  .title { font-size: 20px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .act { flex: none; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+  @media (max-width: 560px) { li { flex-wrap: wrap; gap: 10px; } .text { flex-basis: 100%; } form button { flex: 1; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<p id="update" role="status" hidden><span id="update-text"></span><button id="update-go" type="button">Güncelle</button></p>
+<header class="top"><div>
+  <h1>Linki yapıştır, insin.</h1>
+  <form id="form">
+    <input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" autofocus
+      aria-label="Link" aria-describedby="note" placeholder="Link (Ctrl+V)">
+    <fieldset aria-label="Dosya türü">
+      <label><input type="radio" name="format" value="mp4" checked><span>MP4 / Foto</span></label>
+      <label><input type="radio" name="format" value="mp3"><span>MP3</span></label>
+    </fieldset>
+    <button>İndir</button>
+  </form>
+  <p id="note" role="status"></p>
+</div></header>
+<main>
+  <p id="empty">YouTube, Instagram, TikTok, Kick, Twitch, X, SoundCloud, Dailymotion ve Streamable linkleri çalışır. Fotoğraf gönderileri, canlı yayınlar ve listeler de olur; liste inmeden önce sana sorar. Dosyalar İndirilenler içindeki video-indir klasörüne iner.</p>
+  <button id="clear" type="button" hidden>Listeyi temizle</button>
+  <ul id="jobs"></ul>
+</main>
+<script>
+const SITES = [
+  [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube', '#c4001d', '#fff'],
+  [/(^|\.)instagram\.com$/, 'Instagram', '#b5267b', '#fff'],
+  [/(^|\.)tiktok\.com$/, 'TikTok', '#0b7f86', '#fff'],
+  [/(^|\.)kick\.com$/, 'Kick', '#53fc18', '#15252b'],
+  [/(^|\.)twitch\.tv$/, 'Twitch', '#7a35e8', '#fff'],
+  [/(^|\.)(x|twitter)\.com$/, 'X', '#2f3b42', '#fff'],
+  [/(^|\.)soundcloud\.com$/, 'SoundCloud', '#ff7a1a', '#15252b'],
+  [/(^|\.)(dailymotion\.com|dai\.ly)$/, 'Dailymotion', '#0059c9', '#fff'],
+  [/(^|\.)(facebook\.com|fb\.watch)$/, 'Facebook', '#1763cf', '#fff'],
+  [/(^|\.)reddit\.com$/, 'Reddit', '#c93400', '#fff'],
+  [/(^|\.)vimeo\.com$/, 'Vimeo', '#13799f', '#fff'],
+];
+const $ = id => document.getElementById(id);
+const link = $('link'), note = $('note'), list = $('jobs');
+
+function site(url) {
+  let host = '';
+  try { host = new URL(url).hostname; } catch {}
+  const s = SITES.find(([pattern]) => pattern.test(host));
+  return s ? { name: s[1], color: s[2], on: s[3] } : { name: host.replace(/^www\./, ''), color: '#0f4c5c', on: '#fff' };
+}
+const findLinks = text => [...new Set(text.match(/https?:\/\/[^\s<>"']+/g) || [])];
+
+function paint(url) {
+  const s = site(url);
+  document.documentElement.style.setProperty('--site', s.color);
+  document.documentElement.style.setProperty('--on-site', s.on);
+  return s;
+}
+
+async function post(path, body = {}) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+const fail = e => { note.textContent = e instanceof TypeError ? 'Sunucu kapalı. baslat.bat dosyasını aç.' : e.message; };
+
+async function start(text) {
+  const links = findLinks(/^https?:/i.test(text.trim()) || !/^[\w-]+(\.[\w-]+)+\//.test(text.trim()) ? text : 'https://' + text.trim());
+  if (!links.length) { note.textContent = 'Bunda link yok. Videonun https:// ile başlayan adresini yapıştır.'; return false; }
+  const format = new FormData($('form')).get('format');
+  try {
+    for (const url of links) {
+      const s = paint(url);
+      await post('/api/jobs', { url, format });
+      note.textContent = `${s.name} linki algılandı${format === 'mp3' ? ', MP3 olarak inecek' : ''}.`;
+    }
+    link.value = '';
+    refresh();
+  } catch (e) { fail(e); }
+  return true;
+}
+
+document.addEventListener('paste', e => {
+  const text = e.clipboardData.getData('text');
+  if (findLinks(text).length) { e.preventDefault(); start(text); }
+});
+link.addEventListener('input', () => { const [url] = findLinks(link.value); if (url) paint(url); });
+$('form').addEventListener('submit', e => { e.preventDefault(); start(link.value); });
+
+const saved = localStorage.getItem('format');
+if (saved) for (const r of document.getElementsByName('format')) r.checked = r.value === saved;
+$('form').addEventListener('change', e => { if (e.target.name === 'format') localStorage.setItem('format', e.target.value); });
+
+function duration(s) {
+  s = Math.round(s);
+  return s >= 3600 ? `${Math.floor(s / 3600)} sa ${Math.floor(s % 3600 / 60)} dk` : s >= 60 ? `${Math.floor(s / 60)} dk ${s % 60} sn` : `${s} sn`;
+}
+const isPhoto = name => /\.(jpe?g|png|webp|gif|heic|avif)$/i.test(name);
+// Ne ineceği baştan belli değil: tür ancak dosya gelince yazılır
+function kind(job) {
+  if (job.format === 'mp3') return ' MP3';
+  if (job.state === 'photos' || job.files.some(isPhoto)) return ' fotoğraf';
+  if (job.files.length && job.files.every(f => /\.(m4a|mp3|opus|ogg|aac|wav|flac)$/i.test(f))) return ' ses';
+  return ['downloading', 'recording', 'processing', 'done'].includes(job.state) ? ' video' : '';
+}
+function describe(job) {
+  switch (job.state) {
+    case 'queued': return 'Sırada';
+    case 'looking': return 'Linke bakılıyor';
+    case 'recording': return `Canlı kaydediliyor, ${duration(job.seconds)}, ${Math.round(job.bytes / 1048576)} MB`;
+    case 'photos': return `${job.count} fotoğraf indi`;
+    case 'confirm': return `${job.count === 500 ? 'Bu listede en az 500' : 'Bu listede ' + job.count} video var. ${job.count === 500 ? 'İlk 500 video' : 'Hepsi'} insin mi?`;
+    case 'list': {
+      const kids = all.filter(j => j.parent === job.id);
+      return `${kids.length} videodan ${kids.filter(j => j.state === 'done').length} tanesi indi`;
+    }
+    case 'processing': return job.format === 'mp3' ? 'MP3 yapılıyor' : 'Dosya hazırlanıyor';
+    case 'done': return job.files.length > 1 ? `${job.files.length} ${job.files.every(isPhoto) ? 'fotoğraf' : 'dosya'} indi` : 'İndi';
+    case 'cancelled': return 'İptal edildi';
+    case 'error': return job.error;
+  }
+  let text = `%${Math.floor(job.percent)} indi`;
+  if (job.speed) text += `, saniyede ${(job.speed / 1048576).toFixed(1).replace('.', ',')} MB`;
+  if (job.eta) text += `, ${duration(job.eta)} kaldı`;
+  return text;
+}
+const ACTIVE = ['queued', 'looking', 'downloading', 'recording', 'photos', 'processing'];
+let all = [];
+const rows = new Map();
+
+function row(job) {
+  const li = document.createElement('li');
+  li.innerHTML = '<div class="fill"></div><div class="text"><div class="title"></div><div class="state"></div></div><button class="act" type="button"></button><button class="act second" type="button" data-action="cancel" hidden>Vazgeç</button>';
+  li.style.setProperty('--job', site(job.url).color);
+  for (const b of li.querySelectorAll('.act')) b.onclick = async e => {
+    try {
+      const action = e.target.dataset.action;
+      if (action === 'retry') await post('/api/jobs', { url: job.url, format: job.format });
+      else await post(`/api/jobs/${job.id}/${action}`);
+      refresh();
+    } catch (err) { fail(err); }
+  };
+  rows.set(job.id, li);
+  list.prepend(li);
+  return li;
+}
+function draw(job) {
+  const li = rows.get(job.id) || row(job);
+  const title = li.querySelector('.title');
+  title.textContent = title.title = job.title || job.url;
+  li.querySelector('.state').textContent = `${site(job.url).name}${kind(job)}: ${describe(job)}`;
+  li.querySelector('.fill').style.transform = `scaleX(${['error', 'cancelled'].includes(job.state) ? 0 : job.percent / 100})`;
+  const act = li.querySelector('.act');
+  const busy = job.state === 'list' && all.some(j => j.parent === job.id && ACTIVE.includes(j.state));
+  const [action, label] =
+    job.state === 'recording' ? ['cancel', 'Kaydı bitir'] :
+    job.state === 'confirm' ? ['accept', 'Hepsini indir'] :
+    job.state === 'list' ? ['cancel', 'Hepsini iptal et'] :
+    ACTIVE.includes(job.state) ? ['cancel', 'İptal et'] :
+    job.state === 'done' ? ['show', 'Klasörde göster'] : ['retry', 'Tekrar dene'];
+  act.hidden = job.state === 'list' && !busy;
+  li.querySelector('.second').hidden = job.state !== 'confirm';
+  act.dataset.action = action;
+  act.textContent = label;
+}
+
+$('clear').onclick = async () => {
+  try {
+    await post('/api/clear');
+    note.textContent = 'Liste temizlendi. İnen dosyalar klasörde duruyor.';
+    refresh();
+  } catch (e) { fail(e); }
+};
+
+let timer;
+async function refresh() {
+  clearTimeout(timer);
+  let wait = 0;
+  try {
+    const jobs = all = await (await fetch('/api/jobs')).json();
+    jobs.reverse().forEach(draw);
+    // Sunucu yeniden açıldıysa eski satırlar artık ona ait değil
+    const alive = new Set(jobs.map(j => j.id));
+    for (const [id, li] of rows) if (!alive.has(id)) { li.remove(); rows.delete(id); }
+    $('empty').hidden = jobs.length > 0;
+    $('clear').hidden = !jobs.some(j => !ACTIVE.includes(j.state) && j.state !== 'confirm');
+    if (jobs.some(j => ACTIVE.includes(j.state))) wait = 700;
+  } catch (e) { fail(e); wait = 3000; }
+  clearTimeout(timer);
+  if (wait) timer = setTimeout(refresh, wait);
+}
+refresh();
+
+// GitHub'da yeni sürüm varsa üstte band çıkar
+let running;
+async function checkUpdate() {
+  try {
+    const u = await (await fetch('/api/update')).json();
+    if (!u.available) return;
+    running = u.current;
+    $('update-text').textContent = `Yeni sürüm var: ${u.latest} (sendeki ${u.current}).`;
+    $('update').hidden = false;
+  } catch {}
+}
+$('update-go').onclick = async () => {
+  $('update-go').hidden = true;
+  $('update-text').textContent = 'Güncelleniyor, site birkaç saniye içinde yeniden açılacak...';
+  try {
+    await post('/api/update');
+  } catch (e) {
+    $('update-text').textContent = e.message;
+    $('update-go').hidden = false;
+    return;
+  }
+  // Sunucu yeniden başlıyor; açılınca sayfayı yenile
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try { if ((await (await fetch('/api/update')).json()).current !== running) return location.reload(); } catch {}
+  }
+  $('update-text').textContent = 'Site yeniden açılmadı. Masaüstündeki Indirici kısayolunu aç.';
+};
+checkUpdate();
+</script>
+</body>
+</html>
