@@ -137,7 +137,44 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
     if (!model || !here() || row.querySelector('.indirici-dugme')) return;
     row.prepend(makeButton(model, 20, () => here()));
   };
+  // Facebook gönderisi: fotoğraflar "pcb.<gönderi>" setinde (gallery-dl indirir), video kendi linkinde (yt-dlp)
+  function facebookPost(post) {
+    const photos = [...post.querySelectorAll('a[href*="/photo"]')].map(a => new URL(a.href));
+    const video = post.querySelector('video');
+    if (video) {
+      const link = [...post.querySelectorAll('a[href*="/videos/"], a[href*="/reel/"], a[href*="/watch"]')].map(a => new URL(a.href))
+        .find(u => /\/(videos|reel)\/\d+|\/watch/.test(u.pathname) && (!u.pathname.startsWith('/watch') || u.searchParams.get('v')));
+      if (!link) return null;
+      const v = link.searchParams.get('v');
+      return { url: link.origin + link.pathname + (v ? `?v=${v}` : ''), kind: photos.length ? 'mixed' : 'video' };
+    }
+    if (!photos.length) return null;
+    const set = photos[0].searchParams.get('set') || '';
+    if (/^pcb\.\d+$/.test(set)) return { url: `https://www.facebook.com/media/set/?set=${set}`, kind: photos.length > 1 ? 'photos' : 'photo' };
+    const id = photos[0].searchParams.get('fbid');
+    return id ? { url: `https://www.facebook.com/photo/?fbid=${id}`, kind: 'photo' } : null;
+  }
+
   sites['facebook.com'] = () => {
+    // Akıştaki ve açılan gönderilerde Beğen / Yorum / Paylaş satırı; düğme Paylaş'ın yanına
+    const shares = [...document.querySelectorAll('[role="button"][aria-label]')].filter(b =>
+      /gönderisini paylaş$|^Send this to friends or post it on your profile/.test(b.getAttribute('aria-label')));
+    for (const share of shares) {
+      const item = share.parentElement;
+      const row = item?.parentElement;
+      const post = share.closest('[aria-posinset], [role="dialog"], [role="article"]');
+      if (!row || !post || row.querySelector('.indirici-dugme') || !facebookPost(post)) continue;
+      const wrap = document.createElement('div');
+      wrap.className = item.className;
+      const b = makeButton(share, 20, () => facebookPost(post)?.url, () => facebookPost(post)?.kind || 'video');
+      // Facebook simgeleri renksiz resim (filtreyle boyanıyor); rengi satırdaki beğeni / yorum sayısından al
+      const count = [...row.querySelectorAll('span')].find(s => /^\d/.test(s.textContent.trim()));
+      Object.assign(b.style, { color: getComputedStyle(count || share).color, background: 'none', border: '0', width: '44px',
+        height: '32px', padding: '0', display: 'grid', placeItems: 'center' });
+      wrap.append(b);
+      item.after(wrap);
+    }
+
     // Reels ve video sayfasında sağdaki Beğen / Yorum / Paylaş / Kaydet sütunu; düğme Kaydet'in altına
     if (!here()) return;
     for (const save of document.querySelectorAll('[role="button"][aria-label^="Kaydet"], [role="button"][aria-label^="Save"]')) {

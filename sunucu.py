@@ -476,7 +476,9 @@ def run(job):
         check_cancel()
         job["state"] = "looking"
         # Seçilen fotoğraflar (Instagram dışı): sırayı gallery-dl verdiği için indirmeyi de o yapar
-        photo_link = job["format"] == "mp4" and ("/photo/" in urlsplit(job["url"]).path or (job["pick"] and not instagram))
+        path = urlsplit(job["url"]).path
+        # Facebook gönderisinin fotoğrafları (eklenti "media/set" linki verir) da gallery-dl ile
+        photo_link = job["format"] == "mp4" and ("/photo/" in path or path.startswith("/media/set") or (job["pick"] and not instagram))
         if photo_link:
             gallery(job, temp, cookies)
         if not job["files"]:
