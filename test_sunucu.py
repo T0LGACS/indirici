@@ -96,3 +96,16 @@ with tempfile.TemporaryDirectory() as d, patch("sunucu.COOKIE_DIR", Path(d)):
 print("tamam")
 
 assert "Mix" in sunucu.explain("ERROR: [youtube:tab] RDx: YouTube said: This playlist type is unviewable.")
+
+# Listeden seçerek indirme: sadece seçilen sıradakiler eklenir, ikinci onay bir şey eklemez
+_added = []
+_real_add = sunucu.add_job
+sunucu.add_job = lambda url, kind, title=None, parent=None, confirmed=False: _added.append((url, title, parent))
+_job = {"id": 99, "state": "confirm", "format": "mp3", "entries": [("u0", "a"), ("u1", None), ("u2", "c")]}
+assert sunucu.public(_job | {"cancel": False, "need": 0, "files": []})["choices"] == ["a", "u1", "c"]
+sunucu.accept(_job, [2, 0, "x", 7])
+assert _added == [("u0", "a", 99), ("u2", "c", 99)] and _job["state"] == "list", _added
+sunucu.accept(_job, [1])
+assert len(_added) == 2
+sunucu.add_job = _real_add
+print("secim tamam")

@@ -69,11 +69,15 @@ Linki sayfaya yapıştır (Ctrl+V), kendisi algılayıp indirir.
 
 TARAYICI EKLENTİSİ (isteğe bağlı)
 
-YouTube, Instagram, TikTok, Kick, Twitch, X, Facebook gibi sitelerde bir
-video açınca sağ altta "Bu videoyu indir: MP4 / MP3" kutusu çıkar. Başka
-sitelerde eklenti simgesine basınca o sayfa MP4 olarak indirilir.
-YouTube'da video bir listedeyse kutu "Tüm listeyi indir" seçeneğini de
-gösterir; oradan basınca liste sitede ayrıca onay sormadan iner.
+YouTube, X, Instagram, TikTok ve Kick'te sitenin Beğen / Paylaş düğmelerinin
+yanına bir indir düğmesi ekler; basınca "Video indir" ve "Sadece ses"
+seçenekleri olan bir menü açılır. Twitch, Facebook gibi diğer sitelerde
+video sayfasında sağ altta yuvarlak bir indir düğmesi çıkar. Video
+sayfası olmayan yerlerde eklenti simgesine basınca o sayfa MP4 olarak iner.
+YouTube'da video bir listedeyse menüde "Listeden video seç" ve "Listeden
+ses seç" de çıkar: listedeki videolar işaretli gelir, istemediklerinin
+işaretini kaldırıp "İndir"e basarsın. Sitede yapıştırılan listelerde de
+"Seçerek indir" ile aynısını yapabilirsin.
 Eklenti sadece linki bilgisayardaki siteye gönderir; site açık olmalı.
 
 Kurmak için (Chrome, Edge, Brave):

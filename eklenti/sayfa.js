@@ -1,8 +1,9 @@
-// İndirme kutusu: video sayfasında sağ altta kendiliğinden çıkar, site düğmeleri (dugmeler.js) de açabilir.
-// Video bir listedeyse tüm listeyi de sorar; giriş isteyen videoda riskleri anlatıp hesapla denemeyi önerir.
+// İndirme menüsü: sitenin indir düğmesine (dugmeler.js) ya da köşedeki yuvarlak düğmeye basınca hemen altında açılır,
+// sayfa kayınca düğmeyle birlikte kayar. Renkleri ve yazı tipi sitenin düğmesinden alınır, sitenin kendi menüsü gibi görünür.
+// Listede videolar tek tek seçilebilir; giriş isteyen videoda riskleri anlatıp hesapla denemeyi önerir.
 const Kutu = (() => {
   const api = globalThis.browser ?? chrome;
-  // Eklenti yeniden yüklenince eski sekmelerdeki kutu ona ulaşamaz
+  // Eklenti yeniden yüklenince eski sekmelerdeki menü ona ulaşamaz
   const ask = message => api.runtime.sendMessage(message).catch(() => null)
     .then(answer => answer || { ok: false, error: 'Eklenti yanıt vermedi. Sayfayı yenile.' });
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -14,155 +15,313 @@ const Kutu = (() => {
     el.append(...children);
     return el;
   };
-  const button = (label, onclick, className = '') => make('button', { type: 'button', textContent: label, onclick, className });
+  const SVG = 'http://www.w3.org/2000/svg';
+  const ICONS = {
+    video: 'M4 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm12 4 5-3v10l-5-3',
+    audio: 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    list: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
+    hide: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2M6.3 7.6A17 17 0 0 0 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1',
+    down: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14',
+  };
+  function icon(name) {
+    const svg = document.createElementNS(SVG, 'svg');
+    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', ICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+  const item = (iconName, label, onclick, hint = '') => {
+    const b = make('button', { type: 'button', className: 'item', onclick }, icon(iconName), make('span', { textContent: label }));
+    if (hint) b.append(make('small', { textContent: hint }));
+    b.setAttribute('role', 'menuitem');
+    return b;
+  };
 
   const host = document.createElement('div');
-  // Shadow DOM: sitenin kendi stilleri kutuyu bozmasın
+  // Shadow DOM: sitenin kendi stilleri menüyü bozmasın
   const root = host.attachShadow({ mode: 'closed' });
-  const style = make('style', { textContent: `
+  root.append(make('style', { textContent: `
     :host { all: initial; }
-    .box { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; display: flex; align-items: flex-start; gap: 4px;
-      padding: 10px 6px 10px 16px; border-radius: 8px; background: #0f4c5c; color: #fff;
-      font: 15px/1.35 Bahnschrift, "Segoe UI", sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,.35);
-      max-width: min(420px, calc(100vw - 40px)); box-sizing: border-box; }
-    .body { display: grid; gap: 8px; min-width: 0; }
-    .row { display: flex; align-items: center; gap: 8px; }
-    .label { flex: 1; margin-right: 4px; }
-    .text { align-self: center; padding: 8px 0; }
-    ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: #fff; color: #15252b;
-      font: inherit; cursor: pointer; }
-    button.quiet { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px #fff; }
-    button.close { min-width: 36px; padding: 0; background: transparent; color: #fff; font-size: 20px; }
-    button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-    a { color: #fff; }` });
-  const body = make('div', { className: 'body' });
-  const close = button('×', () => { dismissed.add(shownFor); hide(); }, 'close');
-  close.setAttribute('aria-label', 'Kapat');
-  const box = make('div', { className: 'box' }, body, close);
-  box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', 'İndirici');
-  root.append(style, box);
+    .menu { --bg: #282828; --fg: #f1f1f1; --muted: #aaa; --hover: rgba(255,255,255,.1); --line: rgba(255,255,255,.12);
+      position: fixed; z-index: 2147483647; min-width: 240px; max-width: min(380px, calc(100vw - 16px)); box-sizing: border-box;
+      padding: 8px 0; border-radius: 12px; background: var(--bg); color: var(--fg); font-size: 14px; line-height: 20px;
+      box-shadow: 0 4px 32px rgba(0,0,0,.35); }
+    .menu.light { --bg: #fff; --fg: #0f0f0f; --muted: #606060; --hover: rgba(0,0,0,.06); --line: rgba(0,0,0,.1);
+      box-shadow: 0 4px 32px rgba(0,0,0,.18); }
+    .menu[hidden], .fab[hidden] { display: none; }
+    .item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 40px; padding: 0 16px; border: 0;
+      background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .item span { flex: 1; }
+    .item small { color: var(--muted); font-size: 12px; }
+    .item svg { flex: none; width: 22px; height: 22px; }
+    .item:hover, .item:focus-visible { background: var(--hover); outline: none; }
+    hr { margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
+    .text { padding: 8px 16px; overflow-wrap: anywhere; }
+    .text a { color: inherit; }
+    ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 16px 4px; }
+    .pill { min-height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--fg); color: var(--bg);
+      font: inherit; font-weight: 500; cursor: pointer; }
+    .pill.quiet { background: var(--hover); color: var(--fg); }
+    .pill:disabled { opacity: .4; cursor: default; }
+    .pill:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+    .check:has(input:focus-visible) { outline: 2px solid var(--fg); outline-offset: -2px; }
+    .check { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 16px; cursor: pointer; }
+    .check span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--fg); }
+    .check:hover { background: var(--hover); }
+    .items { max-height: min(320px, 45vh); overflow-y: auto; border-block: 1px solid var(--line); }
+    .fab { position: fixed; right: 20px; bottom: 20px; z-index: 2147483646; display: grid; place-items: center;
+      width: 48px; height: 48px; border: 0; border-radius: 50%; background: #282828; color: #f1f1f1; cursor: pointer;
+      box-shadow: 0 2px 12px rgba(0,0,0,.4); }
+    .fab svg { width: 24px; height: 24px; }
+    .fab:hover { background: #3a3a3a; }
+    .fab:focus-visible { outline: 3px solid #f1f1f1; outline-offset: 2px; }` }));
+  const menu = make('div', { className: 'menu', hidden: true });
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'İndir');
+  const fab = make('button', { type: 'button', className: 'fab', hidden: true, title: 'İndir' }, icon('down'));
+  fab.setAttribute('aria-label', 'İndir (İndirici)');
+  root.append(menu, fab);
 
   const dismissed = new Set();
-  let shownFor = null;
-  let run = 0;  // her yeni gösterim eski bekleyen işleri geçersiz kılar
+  let shownFor = null, anchor = null, fabUrl = null;
+  let run = 0;  // her yeni açılış eski bekleyen işleri geçersiz kılar
   const siteLink = () => make('a', { href: 'http://localhost:8765', target: '_blank', rel: 'noopener', textContent: 'Siteden takip et' });
 
   // Adreste list= olması yetmez (bozuk ya da silinmiş liste olabilir): YouTube listeyi yanda gerçekten gösteriyor mu?
-  // shortcut: YouTube'un masaüstü sayfa yapısına bağlı; YouTube değiştirirse satır çıkmaz, kutu yine çalışır
+  // shortcut: YouTube'un masaüstü sayfa yapısına bağlı; YouTube değiştirirse liste seçenekleri çıkmaz, menü yine çalışır
   const listShown = () => !!document.querySelector('ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer');
 
-  const row = (label, target, list) => make('div', { className: 'row' },
-    make('span', { className: 'label', textContent: label }),
-    ...['mp4', 'mp3'].map(format => button(format.toUpperCase(), () => download(target, format, list))));
-
-  function place(anchor) {
-    if (!anchor) {
-      Object.assign(box.style, { top: '', left: '', right: '20px', bottom: '20px' });
-      return;
-    }
-    // Düğmenin hemen altına (yer yoksa üstüne), ekrandan taşmadan
-    const r = anchor.getBoundingClientRect();
-    const { width, height } = box.getBoundingClientRect();
-    const left = Math.max(8, Math.min(r.left, innerWidth - width - 8));
-    const top = r.bottom + 8 + height < innerHeight ? r.bottom + 8 : Math.max(8, r.top - height - 8);
-    Object.assign(box.style, { right: 'auto', bottom: 'auto', left: left + 'px', top: top + 'px' });
+  function sync() {
+    if (shownFor || fabUrl) { if (!host.isConnected) document.documentElement.append(host); }
+    else host.remove();
   }
 
-  function open(url, anchor = null) {
+  // Sitenin düğmesinin yazı rengi açıksa site koyu temadadır
+  function theme(el) {
+    const style = getComputedStyle(el);
+    const [r, g, b] = (style.color.match(/\d+(\.\d+)?/g) || [241, 241, 241]).map(Number);
+    menu.classList.toggle('light', 0.299 * r + 0.587 * g + 0.114 * b < 128);
+    menu.style.fontFamily = el === fab ? 'Roboto, "Segoe UI", Arial, sans-serif' : style.fontFamily;
+  }
+
+  // Düğmenin altına (yer yoksa üstüne), ekrandan taşmadan; düğme ekrandan çıkarsa menü kapanır
+  function place() {
+    if (!shownFor) return;
+    if (!anchor.isConnected) return hide();
+    const r = anchor.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight || (!r.width && !r.height)) return hide();
+    const { width, height } = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.right - width, innerWidth - width - 8));
+    const below = r.bottom + 4;
+    const top = below + height <= innerHeight - 8 || r.top - height - 4 < 8 ? below : r.top - height - 4;
+    Object.assign(menu.style, { left: Math.max(8, left) + 'px', top: top + 'px' });
+  }
+  let frame = 0;
+  const follow = () => { if (shownFor && !frame) frame = requestAnimationFrame(() => { frame = 0; place(); }); };
+  // capture: sayfanın içindeki kayan kutular da (TikTok akışı gibi) yakalanır
+  addEventListener('scroll', follow, true);
+  addEventListener('resize', follow);
+  addEventListener('pointerdown', e => {
+    const path = e.composedPath();
+    if (shownFor && !path.includes(host) && !path.includes(anchor)) hide();
+  }, true);
+  addEventListener('keydown', e => {
+    if (!shownFor) return;
+    if (e.key === 'Escape') { hide(); anchor?.focus?.(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = [...menu.querySelectorAll('.item')];
+    if (!items.length) return;
+    e.preventDefault();
+    const at = items.indexOf(root.activeElement);
+    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  }, true);
+
+  function show(...content) {
+    menu.replaceChildren(...content);
+    place();
+  }
+  const say = (...content) => show(make('div', { className: 'text' }, ...content));
+
+  function open(url, button) {
+    if (shownFor === url && anchor === button) return hide();  // aynı düğmeye ikinci basış kapatır
     shownFor = url;
+    anchor = button;
     run++;
     let isListPage = false;
     try { isListPage = new URL(url).pathname === '/playlist'; } catch {}
     const list = isListPage || (url === location.href && listShown()) ? listOf(url) : null;
-    body.replaceChildren(
-      ...(isListPage ? [] : [row(anchor ? 'İndir:' : 'Bu videoyu indir:', url, false)]),
-      ...(list ? [row(isListPage ? 'Bu listeyi indir:' : 'Tüm listeyi indir:', list, true)] : []));
-    if (!host.isConnected) document.documentElement.append(host);
-    place(anchor);
+    theme(button);
+    menu.hidden = false;
+    sync();
+    const items = [
+      ...(isListPage ? [] : [
+        item('video', 'Video indir', () => download(url, 'mp4'), 'MP4'),
+        item('audio', 'Sadece ses', () => download(url, 'mp3'), 'MP3')]),
+      ...(list ? [
+        ...(isListPage ? [] : [make('hr')]),
+        item('list', 'Listeden video seç', () => pickFromList(list, 'mp4'), 'MP4'),
+        item('list', 'Listeden ses seç', () => pickFromList(list, 'mp3'), 'MP3')] : []),
+      ...(button === fab ? [make('hr'), item('hide', 'Bu sayfada gizle', () => { dismissed.add(url); setFab(null); })] : []),
+    ];
+    show(...items);
+    items[0].focus({ preventScroll: true });
   }
   function hide() {
     shownFor = null;
+    anchor = null;
     run++;
-    host.remove();
+    menu.hidden = true;
+    menu.replaceChildren();
+    sync();
   }
-  const say = (...content) => body.replaceChildren(make('div', { className: 'text' }, ...content));
+  // Köşedeki yuvarlak düğme: sitenin kendi satırına düğme eklenemeyen video sayfalarında
+  function setFab(url) {
+    fabUrl = url;
+    fab.hidden = !url;
+    if (!url && anchor === fab) hide();
+    sync();
+  }
+  fab.onclick = () => open(fabUrl, fab);
 
-  async function download(target, format, list) {
-    const page = shownFor, mine = ++run;
-    const current = () => mine === run && page === shownFor;
-    say('Gönderiliyor...');
-    const sent = await ask({ type: 'job', url: target, format, list });
-    if (!current()) return;
-    if (!sent.ok) return say(sent.error);
-    say(list ? 'Liste hazırlanıyor... ' : 'İndirme başlıyor... ', siteLink());
+  // Menü açıkken hâlâ aynı açılışa mı bakıyoruz? Kapanır ya da başka düğmeye basılırsa bekleyen iş durur.
+  const session = () => { const mine = ++run, page = shownFor; return () => mine === run && page === shownFor; };
 
-    // Site linke bakarken bekle: giriş isterse burada sorabilelim
+  async function poll(id, current, onConfirm) {
     for (let i = 0; i < 120; i++) {
       await wait(1000);
-      if (!current()) return;
-      const { job } = await ask({ type: 'status', id: sent.id });
+      if (!current()) return null;
+      const { job } = await ask({ type: 'status', id });
       if (!job || ['queued', 'looking'].includes(job.state)) continue;
-      if (job.state === 'error') return failed(job, target, format, list);
-      if (job.state === 'confirm') return say('Liste sitede onay bekliyor. ', siteLink());
-      dismissed.add(page);
-      say(list ? 'Liste indiriliyor. ' : 'İndiriliyor. ', siteLink());
-      await wait(6000);
-      if (current()) hide();
-      return;
+      if (job.state === 'confirm' && onConfirm) return onConfirm(job);
+      return job;
     }
     say('Hâlâ hazırlanıyor. ', siteLink());
+    return null;
+  }
+  async function started(current, text) {
+    say(text, siteLink());
+    await wait(4000);
+    if (current()) hide();
   }
 
-  function failed(job, target, format, list) {
-    // Giriş gerektirebilecek bir sitede, henüz hesap çerezi verilmeden düştüyse hesabla denemeyi öner
+  async function download(target, format) {
+    const current = session();
+    say('Gönderiliyor...');
+    const sent = await ask({ type: 'job', url: target, format, list: false });
+    if (!current()) return;
+    if (!sent.ok) return say(sent.error);
+    say('İndirme başlıyor... ', siteLink());
+    // Site linke bakarken bekle: giriş isterse burada sorabilelim
+    const job = await poll(sent.id, current, job => job);
+    if (!job || !current()) return;
+    if (job.state === 'error') return failed(job, () => download(target, format));
+    if (job.state === 'confirm') return choose(job, current);  // tek video sanılan link liste çıktı
+    started(current, 'İndiriliyor. ');
+  }
+
+  async function pickFromList(list, format) {
+    const current = session();
+    say('Liste hazırlanıyor...');
+    const sent = await ask({ type: 'job', url: list, format, list: false });
+    if (!current()) return;
+    if (!sent.ok) return say(sent.error);
+    const job = await poll(sent.id, current, job => job);
+    if (!job || !current()) return;
+    if (job.state === 'error') return failed(job, () => pickFromList(list, format));
+    if (job.state !== 'confirm') return started(current, 'İndiriliyor. ');
+    choose(job, current);
+  }
+
+  // Listedeki videolar işaretli gelir; kaldırılanlar inmez
+  function choose(job, current) {
+    const choices = job.choices || [];
+    const boxes = choices.map(() => make('input', { type: 'checkbox', checked: true }));
+    const every = make('input', { type: 'checkbox', checked: true });
+    const go = make('button', { type: 'button', className: 'pill' });
+    const update = () => {
+      const n = boxes.filter(b => b.checked).length;
+      every.checked = n === boxes.length;
+      every.indeterminate = n > 0 && n < boxes.length;
+      go.textContent = `İndir (${n})`;
+      go.disabled = n === 0;
+    };
+    boxes.forEach(b => { b.onchange = update; });
+    every.onchange = () => { boxes.forEach(b => { b.checked = every.checked; }); update(); };
+    go.onclick = async () => {
+      const pick = boxes.flatMap((b, i) => (b.checked ? [i] : []));
+      say('Gönderiliyor...');
+      const result = await ask({ type: 'accept', id: job.id, pick });
+      if (!current()) return;
+      if (!result.ok) return say(result.error);
+      started(current, `${pick.length} ${job.format === 'mp3' ? 'ses' : 'video'} indiriliyor. `);
+    };
+    const cancel = make('button', { type: 'button', className: 'pill quiet', textContent: 'Vazgeç' });
+    cancel.onclick = async () => { await ask({ type: 'cancel', id: job.id }); hide(); };
+    update();
+    show(
+      make('label', { className: 'check' }, every,
+        make('span', { textContent: `Hepsi (${choices.length}${choices.length >= 500 ? ', ilk 500' : ''})` })),
+      make('div', { className: 'items' }, ...choices.map((title, i) =>
+        make('label', { className: 'check', title }, boxes[i], make('span', { textContent: `${i + 1}. ${title}` })))),
+      make('div', { className: 'actions' }, cancel, go));
+    every.focus({ preventScroll: true });
+  }
+
+  function failed(job, retry) {
+    // Giriş gerektirebilecek bir sitede, henüz hesap çerezi verilmeden düştüyse hesapla denemeyi öner
     if (!job.cookie_site || job.used_cookies) return say(job.error);
-    body.replaceChildren(
+    const tryIt = make('button', { type: 'button', className: 'pill', textContent: 'Hesabınla dene' });
+    tryIt.onclick = () => risks(job.cookie_site, retry);
+    show(
       make('div', { className: 'text' }, job.error,
         job.error.includes('giriş') ? '' : ' Video herkese açık değilse ama senin hesabında açılıyorsa hesabınla deneyebilirsin.'),
-      make('div', { className: 'actions' },
-        button('Hesabınla dene', () => risks(job.cookie_site, target, format, list))));
+      make('div', { className: 'actions' }, tryIt));
   }
 
-  function risks(site, target, format, list) {
-    body.replaceChildren(
+  function risks(site, retry) {
+    const yes = make('button', { type: 'button', className: 'pill', textContent: 'Anladım, hesabımla indir' });
+    const no = make('button', { type: 'button', className: 'pill quiet', textContent: 'Vazgeç' });
+    yes.onclick = () => giveCookies(site, retry);
+    no.onclick = hide;
+    show(
       make('div', { className: 'text' },
         `Hesabınla indirmek için eklenti, bu tarayıcıdaki ${site} oturum çerezlerini bilgisayarındaki İndirici'ye verecek. Bilmen gerekenler:`,
         make('ul', {},
           make('li', { textContent: 'Site otomatik indirmeyi fark edip hesabını geçici ya da kalıcı kısıtlayabilir. Az ve tek tek indir.' }),
           make('li', { textContent: 'Bu çerezler hesabının açık oturumudur. Sadece bu bilgisayarda, İndirici klasöründe durur; o klasörü kimseyle paylaşma.' }),
           make('li', { textContent: `İstediğin zaman sitede "${site} çerezini sil" ile kaldırabilirsin.` }))),
-      make('div', { className: 'actions' },
-        button('Anladım, hesabımla indir', () => giveCookies(site, target, format, list)),
-        button('Vazgeç', () => open(shownFor), 'quiet')));
+      make('div', { className: 'actions' }, no, yes));
   }
 
-  async function giveCookies(site, target, format, list) {
-    const page = shownFor;
+  async function giveCookies(site, retry) {
+    const current = session();
     say('Çerezler veriliyor...');
     const result = await ask({ type: 'cookies', site });
-    if (page !== shownFor) return;
+    if (!current()) return;
     if (!result.ok) return say(result.error);
-    download(target, format, list);
+    retry();
   }
 
   ask({ type: 'hello' });
-  return { open, hide, dismissed, listShown, isOpenFor: url => shownFor === url };
+  return { open, hide, setFab, dismissed, listShown };
 })();
 
-// Sağ alt köşe: site düğmesi (dugmeler.js) olmayan video sayfalarında kendiliğinden çıkar.
-// YouTube, Instagram gibi siteler sayfayı yenilemeden adres değiştiriyor, o yüzden adresi ve liste panelini izliyoruz.
+// Köşe düğmesi: site düğmesi (dugmeler.js) olmayan video sayfalarında çıkar.
+// YouTube, Instagram gibi siteler sayfayı yenilemeden adres değiştiriyor, o yüzden adresi izliyoruz.
 (() => {
-  let last = null;
+  let last = null, lastUrl = location.href;
   setInterval(() => {
     const url = location.href;
-    const button = siteButtonShown();  // sitenin kendi satırına düğme eklendiyse köşe kutusu gereksiz
-    const state = url + (listOf(url) && Kutu.listShown()) + button;
+    if (url !== lastUrl) Kutu.hide();  // başka videoya geçildi: açık menü eskisine ait
+    lastUrl = url;
+    const button = siteButtonShown();  // sitenin kendi satırına düğme eklendiyse köşe düğmesi gereksiz
+    const state = url + button + Kutu.dismissed.has(url);
     if (state === last) return;
     last = state;
-    if (isVideoPage(url) && !Kutu.dismissed.has(url) && !button) Kutu.open(url);
-    else Kutu.hide();
+    Kutu.setFab(isVideoPage(url) && !Kutu.dismissed.has(url) && !button ? url : null);
   }, 700);
 })();

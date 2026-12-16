@@ -191,9 +191,16 @@ def add_job(url, kind, title=None, parent=None, confirmed=False):
     return job
 
 
-def accept(job):
+def accept(job, pick=None):
+    """Onay bekleyen listeyi indirir; pick verilirse sadece o sıradaki videoları (0'dan başlar)."""
     # pop tek seferliktir: düğmeye iki kez basılırsa liste iki kez eklenmez
-    for url, title in job.pop("entries", []) if job["state"] == "confirm" else []:
+    entries = job.pop("entries", []) if job["state"] == "confirm" else []
+    if isinstance(pick, list):
+        chosen = {i for i in pick if type(i) is int}
+        entries = [e for i, e in enumerate(entries) if i in chosen]
+        if not entries and job["state"] == "confirm":
+            job["state"] = "cancelled"  # hiçbiri seçilmedi
+    for url, title in entries:
         job["state"] = "list"
         add_job(url, job["format"], title, job["id"])
 
@@ -469,7 +476,10 @@ def show_in_folder(path):
 
 
 def public(job):
-    return {k: v for k, v in job.items() if k not in ("cancel", "entries", "need")} | {"files": [Path(f).name for f in job["files"]]}
+    shown = {k: v for k, v in job.items() if k not in ("cancel", "entries", "need")} | {"files": [Path(f).name for f in job["files"]]}
+    if job["state"] == "confirm":  # listeden seçebilmek için video adları
+        shown["choices"] = [title or url for url, title in job.get("entries", [])]
+    return shown
 
 
 # --- Güncelleme: GitHub'daki surum.txt daha yeniyse sitede düğme çıkar ---
@@ -645,7 +655,7 @@ class Handler(BaseHTTPRequestHandler):
                 if target["state"] in ("queued", "confirm"):
                     target["state"] = "cancelled"
         elif match[2] == "accept":
-            accept(job)
+            accept(job, body.get("pick"))
         elif job["files"] and Path(job["files"][0]).exists():
             threading.Thread(target=show_in_folder, args=(job["files"][0],), daemon=True).start()
         else:

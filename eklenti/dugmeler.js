@@ -18,11 +18,14 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
     return svg;
   }
 
-  // Sitenin kendi düğmesinin sınıfını alır, böylece açık/koyu temada sitenin düğmeleri gibi görünür
-  function makeButton(className, size, getUrl) {
+  // Sitenin kendi düğmesinin sınıfını ve görünüş özniteliklerini (Kick: data-variant gibi) alır,
+  // böylece açık/koyu temada sitenin düğmeleri gibi görünür
+  const LOOK = ['data-scope', 'data-part', 'data-slot', 'data-variant', 'data-size', 'data-icon-only'];
+  function makeButton(model, size, getUrl) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `${className} indirici-dugme`;
+    b.className = `${model.className} indirici-dugme`;
+    for (const name of LOOK) if (model.hasAttribute(name)) b.setAttribute(name, model.getAttribute(name));
     b.title = 'İndir';
     b.setAttribute('aria-label', 'İndir (İndirici)');
     b.style.cursor = 'pointer';
@@ -47,7 +50,7 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
       if (!share || bar.querySelector('.indirici-dugme')) return;
       const wrap = document.createElement('div');
       wrap.style.marginLeft = '8px';
-      wrap.append(makeButton(share.className, 24, () => location.href));
+      wrap.append(makeButton(share, 24, () => location.href));
       bar.append(wrap);
     },
 
@@ -64,7 +67,7 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
             .map(a => a.href).find(h => /^\/[^/]+\/status\/\d+$/.test(new URL(h).pathname));
           return link || here();
         };
-        last.prepend(makeButton(model.className, 20, url));
+        last.prepend(makeButton(model, 20, url));
       }
     },
 
@@ -84,7 +87,7 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
         // Paylaş'ın sayısı (simgesiz kardeş) varsa düğme onun arkasına
         let spot = item;
         while (spot.nextElementSibling && !spot.nextElementSibling.querySelector('svg')) spot = spot.nextElementSibling;
-        spot.after(makeButton(item.className, 24, url));
+        spot.after(makeButton(item, 24, url));
       }
     },
 
@@ -109,10 +112,17 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
         };
         const wrap = document.createElement('div');
         wrap.className = item.className;
-        wrap.append(makeButton(share.className, 26, url));
+        wrap.append(makeButton(share, 26, url));
         item.after(wrap);
       }
     },
+  };
+  sites['kick.com'] = () => {
+    // Yayın ve video sayfasında Zil / Takip / Abonelik Hediye satırı
+    const row = document.querySelector('[data-testid="gift-sub-button"]')?.parentElement;
+    const model = row?.querySelector('button[data-icon-only="true"]');
+    if (!model || !here() || row.querySelector('.indirici-dugme')) return;
+    row.prepend(makeButton(model, 20, () => here()));
   };
   sites['twitter.com'] = sites['x.com'];
 

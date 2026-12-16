@@ -32,7 +32,9 @@ async function readCookies(site, tab) {
 
 async function handle(message, tab) {
   switch (message.type) {
-    case 'hello': return { ok: true };  // sayfa açıldı: arka planı uyandırır, uyanınca sürüm kontrolü yapılır
+    case 'hello':  // sayfa açıldı: yeni sürüm klasöre geldiyse hemen geçilsin (sadece yerel dosya okur)
+      reloadIfChanged();
+      return { ok: true };
     case 'job': {
       const result = await call('/api/jobs', { url: message.url, format: message.format, list: message.list === true });
       return result.ok ? { ok: true, id: result.data.id } : result;
@@ -41,6 +43,10 @@ async function handle(message, tab) {
       const result = await call('/api/jobs');
       return result.ok ? { ok: true, job: result.data.find(j => j.id === message.id) } : result;
     }
+    case 'accept':  // listeden seçilenler (sıra numaraları)
+    case 'cancel':
+      if (!Number.isInteger(message.id)) break;
+      return call(`/api/jobs/${message.id}/${message.type}`, message.type === 'accept' ? { pick: message.pick } : {});
     case 'cookies': {
       const cookies = await readCookies(message.site, tab);
       if (!cookies.length) return { ok: false, error: `Bu tarayıcıda ${message.site} oturumu yok. Önce o siteye giriş yap.` };

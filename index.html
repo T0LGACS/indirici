@@ -54,6 +54,15 @@
   .title { font-size: 20px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .state { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .act { flex: none; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+  li:has(.pick) { flex-wrap: wrap; }
+  .pick { position: relative; flex-basis: 100%; display: grid; gap: 10px; }
+  .pick .items { max-height: 340px; overflow-y: auto; background: #fff; border: 2px solid var(--ink); border-radius: 6px; }
+  .pick label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px; cursor: pointer; }
+  .pick .items label + label { border-top: 1px solid var(--track); }
+  .pick .items span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick input { flex: none; width: 20px; height: 20px; accent-color: var(--ink); }
+  .pick .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .pick .bar .act:disabled { opacity: .5; cursor: default; }
   @media (max-width: 560px) { li { flex-wrap: wrap; gap: 10px; } .text { flex-basis: 100%; } form button { flex: 1; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -185,11 +194,12 @@ const rows = new Map();
 
 function row(job) {
   const li = document.createElement('li');
-  li.innerHTML = '<div class="fill"></div><div class="text"><div class="title"></div><div class="state"></div></div><button class="act" type="button"></button><button class="act second" type="button" data-action="cancel" hidden>Vazgeç</button>';
+  li.innerHTML = '<div class="fill"></div><div class="text"><div class="title"></div><div class="state"></div></div><button class="act" type="button"></button><button class="act third" type="button" data-action="pick" hidden>Seçerek indir</button><button class="act second" type="button" data-action="cancel" hidden>Vazgeç</button>';
   li.style.setProperty('--job', site(job.url).color);
   for (const b of li.querySelectorAll('.act')) b.onclick = async e => {
     try {
       const action = e.target.dataset.action;
+      if (action === 'pick') return togglePicker(li, job.id);
       if (action === 'retry') await post('/api/jobs', { url: job.url, format: job.format });
       else await post(`/api/jobs/${job.id}/${action}`);
       refresh();
@@ -214,9 +224,42 @@ function draw(job) {
     ACTIVE.includes(job.state) ? ['cancel', 'İptal et'] :
     job.state === 'done' ? ['show', 'Klasörde göster'] : ['retry', 'Tekrar dene'];
   act.hidden = job.state === 'list' && !busy;
-  li.querySelector('.second').hidden = job.state !== 'confirm';
+  li.querySelector('.second').hidden = li.querySelector('.third').hidden = job.state !== 'confirm';
+  if (job.state !== 'confirm') li.querySelector('.pick')?.remove();
   act.dataset.action = action;
   act.textContent = label;
+}
+
+// Onay bekleyen listede videoları tek tek seçme
+function togglePicker(li, id) {
+  const open = li.querySelector('.pick');
+  if (open) return open.remove();
+  const job = all.find(j => j.id === id);
+  if (!job?.choices) return;
+  const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
+  const boxes = job.choices.map(() => make('input', { type: 'checkbox', checked: true }));
+  const every = make('input', { type: 'checkbox', checked: true });
+  const go = make('button', { type: 'button', className: 'act' });
+  const sync = () => {
+    const n = boxes.filter(b => b.checked).length;
+    every.checked = n === boxes.length;
+    every.indeterminate = n > 0 && n < boxes.length;
+    go.textContent = `Seçilenleri indir (${n})`;
+    go.disabled = n === 0;
+  };
+  boxes.forEach(b => b.onchange = sync);
+  every.onchange = () => { boxes.forEach(b => b.checked = every.checked); sync(); };
+  go.onclick = async () => {
+    try {
+      await post(`/api/jobs/${id}/accept`, { pick: boxes.flatMap((b, i) => b.checked ? [i] : []) });
+      refresh();
+    } catch (err) { fail(err); }
+  };
+  sync();
+  li.append(make('div', { className: 'pick' },
+    make('div', { className: 'bar' }, make('label', {}, every, make('span', { textContent: 'Hepsini seç' })), go),
+    make('div', { className: 'items' }, ...job.choices.map((title, i) =>
+      make('label', { title }, boxes[i], make('span', { textContent: `${i + 1}. ${title}` }))))));
 }
 
 $('clear').onclick = async () => {
