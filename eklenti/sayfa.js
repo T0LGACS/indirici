@@ -4,8 +4,9 @@
 const Kutu = (() => {
   const api = globalThis.browser ?? chrome;
   // Eklenti yeniden yüklenince eski sekmelerdeki menü ona ulaşamaz
-  const ask = message => api.runtime.sendMessage(message).catch(() => null)
-    .then(answer => answer || { ok: false, error: 'Eklenti yanıt vermedi. Sayfayı yenile.' });
+  // Chrome o durumda hatayı Promise yerine hemen fırlatıyor; ikisi de yakalanmalı, yoksa menü 'Gönderiliyor'da kalır
+  const ask = message => Promise.resolve().then(() => api.runtime.sendMessage(message)).catch(() => null)
+    .then(answer => answer || { ok: false, error: 'Eklenti güncellendi, bu sekme eski kaldı. Sayfayı yenile (F5) ve tekrar dene.' });
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   // innerHTML kullanılmıyor: YouTube gibi siteler (Trusted Types) HTML metni yazmayı engelliyor
