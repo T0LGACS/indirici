@@ -68,6 +68,7 @@ Linki sayfaya yapıştır (Ctrl+V), kendisi algılayıp indirir.
   - Liste ya da kanal: kaç video olduğunu söyleyip onay ister. "Hepsini
     indir" ya da "Seçerek indir" (videoların adları işaretli gelir,
     istemediklerinin işaretini kaldırırsın).
+    Listeden inenler video-indir içinde listenin adını taşıyan bir klasöre gider.
   - YouTube Mix'leri (otomatik "Mix" listeleri) inmez; YouTube izin vermiyor.
     Şarkıları tek tek indir.
 Altta indirilenlerin listesi durur: "Klasörde göster", "Tekrar dene",

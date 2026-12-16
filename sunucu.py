@@ -180,13 +180,20 @@ def reserve_space(job, items):
         job["need"] = need
 
 
-def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None):
+def list_folder(title):
+    """Listeden inenlerin klasörü: video-indir içinde listenin adıyla."""
+    name = sanitize_filename(title or "Liste")[:80].rstrip(". ") or "Liste"  # Windows sonda nokta/boşluk sevmez
+    return str(OUT / name)
+
+
+def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, folder=None):
     job = {
         "id": next(ids), "parent": parent, "url": url, "format": kind, "state": "queued",
         "title": title, "percent": 0, "speed": None, "eta": None, "seconds": 0, "bytes": 0,
         "count": 0, "error": None, "files": [], "cancel": False, "need": 0, "confirmed": confirmed,
         "cookie_site": site_of(url), "used_cookies": False,
         "pick": pick,  # gönderideki fotoğraflardan seçilenler (1'den başlar), None ise hepsi
+        "folder": folder or str(OUT),  # dosyaların ineceği yer
     }
     jobs[job["id"]] = job
     pool.submit(run, job)
@@ -202,9 +209,10 @@ def accept(job, pick=None):
         entries = [e for i, e in enumerate(entries) if i in chosen]
         if not entries and job["state"] == "confirm":
             job["state"] = "cancelled"  # hiçbiri seçilmedi
+    folder = list_folder(job["title"])
     for url, title in entries:
         job["state"] = "list"
-        add_job(url, job["format"], title, job["id"])
+        add_job(url, job["format"], title, job["id"], folder=folder)
 
 
 def record(job, info, base):
@@ -275,7 +283,7 @@ def save_photos(job, ydl, items):
         job["state"] = "photos"
         url = item["thumbnail"]
         name = (item.get("title") or "Instagram").replace("Video by", "Fotoğraf")[:80]
-        target = OUT / sanitize_filename(f"{name} [{item['id']}].{determine_ext(url, 'jpg')}")
+        target = Path(job["folder"]) / sanitize_filename(f"{name} [{item['id']}].{determine_ext(url, 'jpg')}")
         with ydl.urlopen(url) as response:
             target.write_bytes(response.read())
         job["files"].append(str(target))
@@ -302,7 +310,7 @@ def gallery(job, temp, cookies=None):
         time.sleep(0.3)
     for file in sorted(folder.glob("*")) if folder.exists() else []:
         if file.suffix != ".part":
-            target = OUT / file.name
+            target = Path(job["folder"]) / file.name
             os.replace(file, target)
             job["files"].append(str(target))
 
@@ -350,6 +358,7 @@ class Log:
 def run(job):
     log = Log()
     temp = TEMP / str(job["id"])
+    Path(job["folder"]).mkdir(parents=True, exist_ok=True)
     finished = set()
 
     def check_cancel():
@@ -374,7 +383,7 @@ def run(job):
         if d["postprocessor"] == "MoveFiles":
             if d["status"] == "finished":
                 # Buradaki yol taşınmadan önceki yol; dosya aynı adla OUT içine gider
-                job["files"].append(str(OUT / Path(d["info_dict"]["filepath"]).name))
+                job["files"].append(str(Path(job["folder"]) / Path(d["info_dict"]["filepath"]).name))
         elif d["status"] == "started":
             job["state"] = "processing"
 
@@ -387,7 +396,7 @@ def run(job):
 
     options = {
         "cookiefile": cookies,
-        "paths": {"home": str(OUT), "temp": str(temp)},
+        "paths": {"home": job["folder"], "temp": str(temp)},
         "outtmpl": "%(title).80B [%(id)s].%(ext)s",
         "noplaylist": True,
         "extract_flat": "in_playlist",
