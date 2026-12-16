@@ -18,6 +18,7 @@ const Kutu = (() => {
   const SVG = 'http://www.w3.org/2000/svg';
   const ICONS = {
     video: 'M4 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm12 4 5-3v10l-5-3',
+    photo: 'M4 5h16v14H4zM4 15l4.5-4.5 4 4 3-3L20 16M15.5 9.5h.01',
     audio: 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     list: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
     hide: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2M6.3 7.6A17 17 0 0 0 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1',
@@ -146,7 +147,14 @@ const Kutu = (() => {
   }
   const say = (...content) => show(make('div', { className: 'text' }, ...content));
 
-  function open(url, button) {
+  // kind: 'video', 'photo' (tek fotoğraf), 'photos' (birden çok), 'mixed' (video ve fotoğraf); fotoğrafta ses seçeneği yok
+  const MAIN = {
+    video: ['video', 'Video indir', 'MP4'],
+    photo: ['photo', 'Fotoğrafı indir', ''],
+    photos: ['photo', 'Fotoğrafları indir', ''],
+    mixed: ['video', 'Hepsini indir', 'Video ve fotoğraf'],
+  };
+  function open(url, button, kind = 'video') {
     if (shownFor === url && anchor === button) return hide();  // aynı düğmeye ikinci basış kapatır
     shownFor = url;
     anchor = button;
@@ -159,8 +167,8 @@ const Kutu = (() => {
     sync();
     const items = [
       ...(isListPage ? [] : [
-        item('video', 'Video indir', () => download(url, 'mp4'), 'MP4'),
-        item('audio', 'Sadece ses', () => download(url, 'mp3'), 'MP3')]),
+        item(MAIN[kind][0], MAIN[kind][1], () => download(url, 'mp4', kind), MAIN[kind][2]),
+        ...(kind.startsWith('photo') ? [] : [item('audio', 'Sadece ses', () => download(url, 'mp3', 'audio'), 'MP3')])]),
       ...(list ? [
         ...(isListPage ? [] : [make('hr')]),
         item('list', 'Listeden video seç', () => pickFromList(list, 'mp4'), 'MP4'),
@@ -208,7 +216,7 @@ const Kutu = (() => {
     if (current()) hide();
   }
 
-  async function download(target, format) {
+  async function download(target, format, kind) {
     const current = session();
     say('Gönderiliyor...');
     const sent = await ask({ type: 'job', url: target, format, list: false });
@@ -218,9 +226,9 @@ const Kutu = (() => {
     // Site linke bakarken bekle: giriş isterse burada sorabilelim
     const job = await poll(sent.id, current, job => job);
     if (!job || !current()) return;
-    if (job.state === 'error') return failed(job, () => download(target, format));
+    if (job.state === 'error') return failed(job, () => download(target, format, kind));
     if (job.state === 'confirm') return choose(job, current);  // tek video sanılan link liste çıktı
-    started(current, 'İndiriliyor. ');
+    started(current, { photo: 'Fotoğraf indiriliyor. ', photos: 'Fotoğraflar indiriliyor. ' }[kind] || 'İndiriliyor. ');
   }
 
   async function pickFromList(list, format) {

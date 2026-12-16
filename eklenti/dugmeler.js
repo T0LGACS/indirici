@@ -21,7 +21,8 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
   // Sitenin kendi düğmesinin sınıfını ve görünüş özniteliklerini (Kick: data-variant gibi) alır,
   // böylece açık/koyu temada sitenin düğmeleri gibi görünür
   const LOOK = ['data-scope', 'data-part', 'data-slot', 'data-variant', 'data-size', 'data-icon-only'];
-  function makeButton(model, size, getUrl) {
+  // getKind: gönderide ne var ('video', 'photo', 'photos', 'mixed'); menü ona göre yazar
+  function makeButton(model, size, getUrl, getKind = () => 'video') {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `${model.className} indirici-dugme`;
@@ -34,7 +35,7 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
       e.preventDefault();
       e.stopPropagation();  // gönderinin kendisi açılmasın
       const url = getUrl();
-      if (url) Kutu.open(url, b);
+      if (url) Kutu.open(url, b, getKind());
     });
     return b;
   }
@@ -67,7 +68,12 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
             .map(a => a.href).find(h => /^\/[^/]+\/status\/\d+$/.test(new URL(h).pathname));
           return link || here();
         };
-        last.prepend(makeButton(model, 20, url));
+        const kind = () => {
+          const photos = post.querySelectorAll('img[src*="twimg.com/media"]').length;
+          if (post.querySelector('video')) return photos ? 'mixed' : 'video';
+          return photos > 1 ? 'photos' : 'photo';
+        };
+        last.prepend(makeButton(model, 20, url, kind));
       }
     },
 
@@ -87,7 +93,14 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
         // Paylaş'ın sayısı (simgesiz kardeş) varsa düğme onun arkasına
         let spot = item;
         while (spot.nextElementSibling && !spot.nextElementSibling.querySelector('svg')) spot = spot.nextElementSibling;
-        spot.after(makeButton(item, 24, url));
+        const kind = () => {
+          const post = bar.closest('article');
+          // Kaydırmalı gönderide ileri / geri okları var
+          const many = !!post?.querySelector('button[aria-label="İleri"], button[aria-label="Next"], button[aria-label^="Go to slide"], svg[aria-label="Sağ ok"]');
+          if (!post?.querySelector('video')) return many ? 'photos' : 'photo';
+          return many ? 'mixed' : 'video';
+        };
+        spot.after(makeButton(item, 24, url, kind));
       }
     },
 
