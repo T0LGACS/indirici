@@ -13,6 +13,7 @@ Sağ üstteki **Code > Download ZIP** ile indir, zip'i kalıcı bir klasöre ç�
 içindeki **kur.bat**'a çift tıkla (Windows). Gerekli programları kurar, kısayolu yapar, siteyi açar
 ve tarayıcı eklentisini nasıl ekleyeceğini gösterir.
 Ayrıntılar ve elle kurulum: [KURULUM.txt](KURULUM.txt).
+Kaldırmak için **kaldir.bat**'a çift tıkla.
 
 Yeni sürüm çıkınca site üstte "Yeni sürüm var" der; **Güncelle**'ye basman yeter.
 

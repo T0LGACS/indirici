@@ -134,6 +134,15 @@ içinde kendini yeniler (beklemek istemezsen chrome://extensions'da
 yenilemez; yeni imzalı sürümü kurman gerekir.
 
 
+KALDIRMA
+
+Klasördeki "kaldir.bat"a çift tıkla. Siteyi kapatır, kısayolları ve hesap
+çerezlerini siler. İndirme araçlarını, Python / FFmpeg / Node.js'i ve klasörün
+kendisini tek tek sorar (başka programlar kullanıyor olabilir; emin değilsen
+hayır de). İndirdiğin dosyalara dokunmaz. Tarayıcı eklentisini kendin
+kaldırırsın, nasıl yapılacağını ekranda yazar.
+
+
 SORUN ÇIKARSA
 
   - Site açılmıyorsa: klasördeki "baslat.bat" dosyasını çalıştır, siyah
