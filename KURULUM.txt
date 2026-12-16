@@ -83,7 +83,7 @@ Altta indirilenlerin listesi durur: "Klasörde göster", "Tekrar dene",
 
 TARAYICI EKLENTİSİ (isteğe bağlı)
 
-YouTube, X, Instagram, TikTok, Kick ve Facebook'ta (Reels ve fotoğraflı gönderiler) sitenin Beğen / Paylaş düğmelerinin
+YouTube, X, Instagram, TikTok, Kick ve Facebook'ta (Reels, video sayfası, fotoğraflı gönderiler) sitenin Beğen / Paylaş düğmelerinin
 yanına bir indir düğmesi ekler; basınca "Video indir" ve "Sadece ses"
 seçenekleri olan bir menü açılır. "Kalite seç" videonun gerçekten olan
 kalitelerini (8K'ya kadar) listeler, birine basınca o kalitede iner;

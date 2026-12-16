@@ -137,6 +137,50 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
     if (!model || !here() || row.querySelector('.indirici-dugme')) return;
     row.prepend(makeButton(model, 20, () => here()));
   };
+  // Akıştaki simgeli Paylaş'ın yanına aynı boyda simgeli düğme
+  function iconButton(share, row, getUrl, getKind) {
+    const wrap = document.createElement('div');
+    wrap.className = share.parentElement.className;
+    const b = makeButton(share, 20, getUrl, getKind);
+    // Facebook simgeleri renksiz resim (filtreyle boyanıyor); rengi satırdaki beğeni / yorum sayısından al
+    const count = [...row.querySelectorAll('span')].find(s => /^\d/.test(s.textContent.trim()));
+    Object.assign(b.style, { color: getComputedStyle(count || share).color, background: 'none', border: '0', width: '44px',
+      height: '32px', padding: '0', display: 'grid', placeItems: 'center' });
+    wrap.append(b);
+    return wrap;
+  }
+  // Video sayfasındaki "simge + Paylaş" düğmesinin kopyası: simge bizim, yazı "İndir".
+  // Kopyada Facebook'un tıklama işleyicisi yok (React onu düğüme bağlı tutuyor), tıklamayı biz alıyoruz.
+  function labeledButton(share, row, getUrl, getKind) {
+    const b = share.cloneNode(true);
+    b.classList.add('indirici-dugme');
+    b.removeAttribute('aria-label');
+    b.setAttribute('aria-label', 'İndir (İndirici)');
+    b.tabIndex = 0;
+    const text = [...b.querySelectorAll('span')].find(s => !s.children.length && s.textContent.trim());
+    if (text) text.textContent = 'İndir';
+    const oldIcon = b.querySelector('i');
+    if (oldIcon) {
+      const svg = icon(18);
+      svg.style.color = getComputedStyle(text ? share.querySelector('span') : share).color;
+      oldIcon.replaceWith(svg);
+    }
+    copies.set(b, () => { const url = getUrl(); if (url) Kutu.open(url, b, getKind()); });
+    return b;
+  }
+  // Kopya Facebook'un satırının içinde: Facebook tıklamayı üst öğelerden yakalayıp başka sayfaya geçiyor.
+  // Pencerede, herkesten önce yakalayıp Facebook'a hiç ulaştırmıyoruz.
+  const copies = new WeakMap();
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown']) {
+    addEventListener(type, e => {
+      const b = e.target.closest?.('.indirici-dugme');
+      if (!copies.has(b) || (type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (type === 'click' || type === 'keydown') copies.get(b)();
+    }, true);
+  }
+
   // Facebook gönderisi: fotoğraflar "pcb.<gönderi>" setinde (gallery-dl indirir), video kendi linkinde (yt-dlp)
   function facebookPost(post) {
     const photos = [...post.querySelectorAll('a[href*="/photo"]')].map(a => new URL(a.href));
@@ -156,23 +200,26 @@ const siteButtonShown = () => !!document.querySelector('.indirici-dugme');
   }
 
   sites['facebook.com'] = () => {
-    // Akıştaki ve açılan gönderilerde Beğen / Yorum / Paylaş satırı; düğme Paylaş'ın yanına
+    // Paylaş düğmeleri: akışta simge ("... gönderisini paylaş"), video sayfasında simge + yazı ("Paylaş, bunu ...")
     const shares = [...document.querySelectorAll('[role="button"][aria-label]')].filter(b =>
-      /gönderisini paylaş$|^Send this to friends or post it on your profile/.test(b.getAttribute('aria-label')));
+      /gönderisini paylaş$|^Paylaş, bunu|^Send this to friends/.test(b.getAttribute('aria-label')));
     for (const share of shares) {
-      const item = share.parentElement;
+      const labeled = !!share.innerText.trim();  // video sayfası: yazılı düğme, satırın doğrudan çocuğu
+      const item = labeled ? share : share.parentElement;
       const row = item?.parentElement;
-      const post = share.closest('[aria-posinset], [role="dialog"], [role="article"]');
-      if (!row || !post || row.querySelector('.indirici-dugme') || !facebookPost(post)) continue;
-      const wrap = document.createElement('div');
-      wrap.className = item.className;
-      const b = makeButton(share, 20, () => facebookPost(post)?.url, () => facebookPost(post)?.kind || 'video');
-      // Facebook simgeleri renksiz resim (filtreyle boyanıyor); rengi satırdaki beğeni / yorum sayısından al
-      const count = [...row.querySelectorAll('span')].find(s => /^\d/.test(s.textContent.trim()));
-      Object.assign(b.style, { color: getComputedStyle(count || share).color, background: 'none', border: '0', width: '44px',
-        height: '32px', padding: '0', display: 'grid', placeItems: 'center' });
-      wrap.append(b);
-      item.after(wrap);
+      if (!row || row.querySelector('.indirici-dugme')) continue;
+      const target = () => {
+        const post = share.closest('[aria-posinset], [role="dialog"], [role="article"]');
+        if (post) return facebookPost(post);
+        // Video sayfası: videoyu içeren en yakın kutu; sayfanın ana videosuysa linki adres çubuğunda
+        let box = row;
+        while (box && !box.querySelector('video')) box = box.parentElement;
+        if (!box) return null;
+        return facebookPost(box) || (here() && box.contains(document.querySelector('video')) ? { url: here(), kind: 'video' } : null);
+      };
+      if (!target()) continue;
+      const make = labeled ? labeledButton : iconButton;
+      item.after(make(share, row, () => target()?.url, () => target()?.kind || 'video'));
     }
 
     // Reels ve video sayfasında sağdaki Beğen / Yorum / Paylaş / Kaydet sütunu; düğme Kaydet'in altına
