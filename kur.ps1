@@ -12,6 +12,18 @@ if ($PSScriptRoot -like "$env:USERPROFILE\Downloads*") { Stop-Setup 'Klasör İn
 function Refresh-Path {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
+# FFmpeg kuruluysa ama bu pencerenin PATH'inde yoksa (yeni kurulmuş, elle kurulmuş): bilinen yerlerde ara, PATH'e ekle
+function Find-Ffmpeg {
+    if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { return $true }
+    $places = @(
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Links",
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin",
+        "$env:ProgramFiles\ffmpeg\bin", 'C:\ffmpeg\bin', "$env:USERPROFILE\scoop\shims", "$env:ProgramData\chocolatey\bin")
+    $bin = $places | ForEach-Object { Get-Item "$_\ffmpeg.exe" -ErrorAction SilentlyContinue } | Select-Object -First 1
+    if (-not $bin) { return $false }
+    $env:Path = $bin.DirectoryName + ';' + $env:Path
+    return $true
+}
 function Find-Python {
     $p = (Get-Command python -ErrorAction SilentlyContinue).Source
     if ($p -and $p -notlike '*WindowsApps*') { return $p }
@@ -27,9 +39,10 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
 
 $programs = @(
     @{ Name = 'Python'; Id = 'Python.Python.3.12'; Have = { [bool](Find-Python) } },
-    @{ Name = 'FFmpeg'; Id = 'Gyan.FFmpeg'; Have = { [bool](Get-Command ffmpeg -ErrorAction SilentlyContinue) } },
+    @{ Name = 'FFmpeg'; Id = 'Gyan.FFmpeg'; Have = { Find-Ffmpeg } },
     @{ Name = 'Node.js'; Id = 'OpenJS.NodeJS.LTS'; Have = { [bool](Get-Command node -ErrorAction SilentlyContinue) } }
 )
+Refresh-Path  # pencere açıldıktan sonra kurulanlar da görünsün
 $step = 1
 foreach ($p in $programs) {
     if (& $p.Have) { Say "$step/3 $($p.Name) zaten kurulu." Green }

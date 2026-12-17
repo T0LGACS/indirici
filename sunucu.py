@@ -40,6 +40,23 @@ COOKIE_DIR = Path(__file__).resolve().parent / "cerezler"
 COOKIE_SITES = {"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitch.tv", "kick.com", "reddit.com", "vimeo.com"}
 SITE_ALIASES = {"fb.watch": "facebook.com", "twitter.com": "x.com", "redd.it": "reddit.com"}
 HERE = Path(__file__).resolve().parent
+
+
+def find_ffmpeg():
+    """FFmpeg kuruluysa ama PATH'te yoksa (kısayol eski PATH'le açılmış, elle kurulmuş) bilinen yerlerden PATH'e ekler."""
+    if shutil.which("ffmpeg"):
+        return
+    local, home = Path(os.environ.get("LOCALAPPDATA", "")), Path.home()
+    places = [local / "Microsoft/WinGet/Links", *local.glob("Microsoft/WinGet/Packages/Gyan.FFmpeg*/*/bin"),
+              Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "ffmpeg/bin", Path("C:/ffmpeg/bin"),
+              home / "scoop/shims", Path(os.environ.get("ProgramData", "C:/ProgramData")) / "chocolatey/bin"]
+    for place in places:
+        if (place / "ffmpeg.exe").exists():
+            os.environ["PATH"] = f"{place}{os.pathsep}{os.environ.get('PATH', '')}"
+            return
+
+
+find_ffmpeg()
 REPO = "T0LGACS/indirici"
 # Tarayıcı eklentisi (eklenti/ klasörü): Firefox her POST'tan önce izin sorar (CORS ön isteği)
 EXTENSION_ORIGIN = re.compile(r"(moz|chrome)-extension://[\w-]+")
