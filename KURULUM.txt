@@ -33,9 +33,9 @@ Pencerenin başlığında "Administrator" / "Yönetici" yazmamalı.
 
 Şu üç satırı sırayla çalıştır (soru sorarsa Y ile onayla):
 
-    winget install --exact --id Python.Python.3.12
-    winget install --exact --id Gyan.FFmpeg
-    winget install --exact --id OpenJS.NodeJS.LTS
+    winget install --exact --id Python.Python.3.12 --source winget
+    winget install --exact --id Gyan.FFmpeg --source winget
+    winget install --exact --id OpenJS.NodeJS.LTS --source winget
 
 Bitince PowerShell penceresini kapatıp yeni bir tane aç ve şunları yaz,
 üçü de bir sürüm numarası göstermeli:

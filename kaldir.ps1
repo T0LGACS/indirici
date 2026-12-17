@@ -44,7 +44,7 @@ if ($python -and $python -notlike '*WindowsApps*' -and (Ask "`nİndirme araçlar
 }
 Say "`nPython, FFmpeg ve Node.js başka programlar tarafından da kullanılabilir. Emin değilsen hayır de." Yellow
 foreach ($p in @(@{ Name = 'Python'; Id = 'Python.Python.3.12' }, @{ Name = 'FFmpeg'; Id = 'Gyan.FFmpeg' }, @{ Name = 'Node.js'; Id = 'OpenJS.NodeJS.LTS' })) {
-    if (Ask "$($p.Name) kaldırılsın mı?") { Do-Step "$($p.Name) kaldırılıyor" { winget uninstall --exact --id $p.Id } }
+    if (Ask "$($p.Name) kaldırılsın mı?") { Do-Step "$($p.Name) kaldırılıyor" { winget uninstall --exact --id $p.Id --source winget } }
 }
 
 Say "`nTARAYICI EKLENTİSİ (elle kaldırılır):" Cyan

@@ -35,7 +35,8 @@ foreach ($p in $programs) {
     if (& $p.Have) { Say "$step/3 $($p.Name) zaten kurulu." Green }
     else {
         Say "$step/3 $($p.Name) kuruluyor (birkaç dakika sürebilir, izin sorarsa Evet de)..." Yellow
-        winget install --exact --id $p.Id --accept-source-agreements --accept-package-agreements
+        # Sadece winget deposu: Microsoft Store'a bakarken bazı bilgisayarlarda sertifika hatası çıkıyor (0x8a15005e)
+        winget install --exact --id $p.Id --source winget --accept-source-agreements --accept-package-agreements
         Refresh-Path
         if (-not (& $p.Have)) { Stop-Setup "$($p.Name) kurulamadı. İnternet bağlantını kontrol edip kur.bat'ı yeniden çalıştır." }
     }
