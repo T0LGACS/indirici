@@ -24,6 +24,15 @@ function Find-Ffmpeg {
     $env:Path = $bin.DirectoryName + ';' + $env:Path
     return $true
 }
+# Node.js kuruluysa ama bu pencerenin PATH'inde yoksa
+function Find-Node {
+    if (Get-Command node -ErrorAction SilentlyContinue) { return $true }
+    $bin = "$env:ProgramFiles\nodejs", "$env:LOCALAPPDATA\Programs\nodejs" |
+        ForEach-Object { Get-Item "$_\node.exe" -ErrorAction SilentlyContinue } | Select-Object -First 1
+    if (-not $bin) { return $false }
+    $env:Path = $bin.DirectoryName + ';' + $env:Path
+    return $true
+}
 function Find-Python {
     $p = (Get-Command python -ErrorAction SilentlyContinue).Source
     if ($p -and $p -notlike '*WindowsApps*') { return $p }
@@ -40,7 +49,7 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
 $programs = @(
     @{ Name = 'Python'; Id = 'Python.Python.3.12'; Have = { [bool](Find-Python) } },
     @{ Name = 'FFmpeg'; Id = 'Gyan.FFmpeg'; Have = { Find-Ffmpeg } },
-    @{ Name = 'Node.js'; Id = 'OpenJS.NodeJS.LTS'; Have = { [bool](Get-Command node -ErrorAction SilentlyContinue) } }
+    @{ Name = 'Node.js'; Id = 'OpenJS.NodeJS.LTS'; Have = { Find-Node } }
 )
 Refresh-Path  # pencere açıldıktan sonra kurulanlar da görünsün
 $step = 1
