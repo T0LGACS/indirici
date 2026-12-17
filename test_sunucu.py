@@ -70,7 +70,7 @@ for bad in ("https://kotu.com", "moz-extension://x.kotu.com", "null", "", "moz-e
 # Çerezler: doğru siteye gitmeli, başka sitenin çerezi girmemeli, yt-dlp oturum çerezlerini de okumalı
 assert sunucu.site_of("https://www.facebook.com/reel/1") == "facebook.com" == sunucu.site_of("https://fb.watch/x")
 assert sunucu.site_of("https://twitter.com/a/status/1") == "x.com"
-assert sunucu.site_of("https://www.youtube.com/watch?v=1") is None
+assert sunucu.site_of("https://youtu.be/1") == "youtube.com"
 assert sunucu.site_of("https://facebook.com.kotu.com/x") is None
 import tempfile
 import yt_dlp

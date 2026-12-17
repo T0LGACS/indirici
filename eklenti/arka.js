@@ -30,12 +30,25 @@ async function readCookies(site, tab) {
     ({ domain, path, name, value, secure, hostOnly, expirationDate }));
 }
 
+// YouTube açık sekmelerde çerezleri sık yeniliyor, eski kopya çabuk geçersiz kalır:
+// hesap verildiyse her YouTube indirmesinden önce tazesi verilir
+async function refreshYoutube(url, tab) {
+  try {
+    if (!/(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(url).hostname)) return;
+    const given = await call('/api/cookies');
+    if (!given.ok || !given.data.includes('youtube.com')) return;
+    const cookies = await readCookies('youtube.com', tab);
+    if (cookies.length) await call('/api/cookies', { site: 'youtube.com', cookies });
+  } catch {}
+}
+
 async function handle(message, tab) {
   switch (message.type) {
     case 'hello':  // sayfa açıldı: yeni sürüm klasöre geldiyse hemen geçilsin (sadece yerel dosya okur)
       reloadIfChanged();
       return { ok: true };
     case 'job': {
+      await refreshYoutube(message.url, tab);
       const result = await call('/api/jobs', { url: message.url, format: message.format, list: message.list === true,
         ...(Array.isArray(message.pick) ? { pick: message.pick } : {}),
         ...(Number.isInteger(message.quality) ? { quality: message.quality } : {}) });

@@ -130,8 +130,9 @@ Eklentiyle indirirken site "giriş istiyor" derse menüde "Hesabınla dene"
 düğmesi çıkar. Basınca riskler yazılır; "Anladım, hesabımla indir" dersen
 eklenti tarayıcındaki o sitenin oturum çerezlerini İndirici'ye verir ve
 indirmeyi tekrar dener. Sadece o sitenin çerezleri alınır.
-(Facebook, Instagram, TikTok, X, Twitch, Kick, Reddit, Vimeo. YouTube'da
-çerezler kısa sürede geçersizleştiği için yok.)
+(Facebook, Instagram, TikTok, X, Twitch, Kick, Reddit, Vimeo, YouTube. YouTube
+çerezleri tarayıcıda sık yenilendiği için eklenti her YouTube indirmesinden önce
+tazesini verir. Üyelere özel videolar için o kanala üye olman gerekir.)
 
 Bilmen gerekenler:
   - Çerezler hesabının açık oturumudur; "cerezler" klasöründe durur.

@@ -37,8 +37,8 @@ PAGE = Path(__file__).with_name("index.html")
 # Eklentiden verilen çerezler: site başına bir dosya, sadece o sitenin linklerinde kullanılır
 COOKIE_DIR = Path(__file__).resolve().parent / "cerezler"
 # YouTube yok: açık sekmeden alınan YouTube çerezleri kısa sürede geçersizleşiyor (yt-dlp SSS), zaten girişsiz iniyor
-COOKIE_SITES = {"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitch.tv", "kick.com", "reddit.com", "vimeo.com"}
-SITE_ALIASES = {"fb.watch": "facebook.com", "twitter.com": "x.com", "redd.it": "reddit.com"}
+COOKIE_SITES = {"facebook.com", "instagram.com", "tiktok.com", "x.com", "twitch.tv", "kick.com", "reddit.com", "vimeo.com", "youtube.com"}
+SITE_ALIASES = {"fb.watch": "facebook.com", "twitter.com": "x.com", "redd.it": "reddit.com", "youtu.be": "youtube.com"}
 HERE = Path(__file__).resolve().parent
 
 
