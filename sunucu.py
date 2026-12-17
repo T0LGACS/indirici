@@ -31,6 +31,7 @@ OUT = Path.home() / "Downloads" / "video-indir"
 TEMP = OUT / ".gecici"
 LIST_LIMIT = 500
 PHOTO_LIMIT = 50
+FILE_LIMIT = 300  # "Sayfadaki medyayı topla" ile tek seferde inen dosya
 # Kullanıcının kendi tarayıcı oturumu: giriş isteyen videolar için (KURULUM.txt). Kimseyle paylaşılmamalı.
 COOKIES = Path(__file__).with_name("cerezler.txt")
 PAGE = Path(__file__).with_name("index.html")
@@ -203,7 +204,7 @@ def list_folder(title):
     return str(OUT / name)
 
 
-def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, folder=None, quality=None):
+def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, folder=None, quality=None, direct=None):
     job = {
         "id": next(ids), "parent": parent, "url": url, "format": kind, "state": "queued",
         "title": title, "percent": 0, "speed": None, "eta": None, "seconds": 0, "bytes": 0,
@@ -212,6 +213,7 @@ def add_job(url, kind, title=None, parent=None, confirmed=False, pick=None, fold
         "pick": pick,  # gönderideki fotoğraflardan seçilenler (1'den başlar), None ise hepsi
         "folder": folder or str(OUT),  # dosyaların ineceği yer
         "quality": quality,  # None/0: en yüksek; -1: 1080p'ye kadar her yerde açılan H.264; sayı: en fazla o yükseklik
+        "direct": direct,  # sayfadan toplanan dosya adresleri: olduğu gibi indirilir (url sayfanın kendisi)
     }
     jobs[job["id"]] = job
     pool.submit(run, job)
@@ -310,6 +312,43 @@ def save_photos(job, ydl, items):
             target.write_bytes(response.read())
         job["files"].append(str(target))
         job["count"] += 1
+
+
+def file_name(url, folder, used):
+    """Adresin son parçasından dosya adı; aynı ad varsa sonuna sayı eklenir."""
+    path = PurePosixPath(urlsplit(url).path)
+    stem = sanitize_filename(urllib.parse.unquote(path.stem))[:80].rstrip(". ") or "dosya"
+    ext = path.suffix[1:].lower()
+    ext = ext if re.fullmatch(r"[a-z0-9]{2,5}", ext) else "bin"
+    name, n = f"{stem}.{ext}", 2
+    while name.lower() in used or (Path(folder) / name).exists():
+        name, n = f"{stem} ({n}).{ext}", n + 1
+    used.add(name.lower())
+    return Path(folder) / name
+
+
+def save_direct(job, cookies):
+    """Sayfadan toplanan fotoğraf/video adreslerini tek tek indirir; inmeyenler atlanır."""
+    used = set()
+    with yt_dlp.YoutubeDL({"cookiefile": cookies, "quiet": True}) as ydl:
+        for url in job["direct"]:
+            if job["cancel"]:
+                raise DownloadCancelled
+            job["state"] = "downloading"
+            target = file_name(url, job["folder"], used)
+            try:
+                with ydl.urlopen(yt_dlp.networking.Request(url, headers={"Referer": job["url"]})) as response:
+                    # Dosya gibi görünen ama sayfa olan linkler (ör. Wikipedia "File:x.webm") atlanır
+                    if response.headers.get("Content-Type", "").startswith("text/html"):
+                        raise ValueError("sayfa, dosya değil")
+                    with open(target, "wb") as out:
+                        shutil.copyfileobj(response, out, 1 << 20)
+            except Exception:
+                target.unlink(missing_ok=True)
+                continue
+            job["files"].append(str(target))
+            job["count"] += 1
+            job["percent"] = round(100 * (job["direct"].index(url) + 1) / len(job["direct"]))
 
 
 def gallery(job, temp, cookies=None):
@@ -503,7 +542,11 @@ def run(job):
         # Facebook gönderisinin fotoğrafları (eklenti "media/set" linki verir) da gallery-dl ile
         photo_link = job["format"] == "mp4" and ("/photo/" in path or path.startswith("/media/set") or image_link(job["url"])
                                                or (job["pick"] and not instagram))
-        if photo_link:
+        if job["direct"]:
+            save_direct(job, cookies)
+            if not job["files"]:
+                raise ValueError("Seçilen dosyaların hiçbiri inmedi (site izin vermiyor olabilir).")
+        elif photo_link:
             gallery(job, temp, cookies)
         if not job["files"]:
             with yt_dlp.YoutubeDL(options) as ydl:
@@ -592,7 +635,7 @@ def show_in_folder(path):
 
 
 def public(job):
-    shown = {k: v for k, v in job.items() if k not in ("cancel", "entries", "need")} | {"files": [Path(f).name for f in job["files"]]}
+    shown = {k: v for k, v in job.items() if k not in ("cancel", "entries", "need", "direct")} | {"files": [Path(f).name for f in job["files"]]}
     if job["state"] == "confirm":  # listeden seçebilmek için video adları
         shown["choices"] = [title or url for url, title in job.get("entries", [])]
     return shown
@@ -710,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Yasak"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= size <= (500_000 if self.path == "/api/cookies" else 10_000):
+            if not 0 <= size <= (500_000 if self.path in ("/api/cookies", "/api/jobs") else 10_000):
                 raise ValueError
             body = json.loads(self.rfile.read(size) or b"{}")
             if not isinstance(body, dict):
@@ -727,6 +770,14 @@ class Handler(BaseHTTPRequestHandler):
             quality = body.get("quality")
             if quality is not None and not (type(quality) is int and -1 <= quality <= 10_000):
                 return self.reply(400, {"error": "Geçersiz kalite"})
+            direct = body.get("files")
+            if direct is not None:
+                if not (isinstance(direct, list) and 0 < len(direct) <= FILE_LIMIT and all(map(valid_url, direct))):
+                    return self.reply(400, {"error": "Geçersiz dosya listesi"})
+                title = body.get("title") if isinstance(body.get("title"), str) else None
+                job = add_job(body["url"], "mp4", title=title, folder=list_folder(title or urlsplit(body["url"]).hostname),
+                              direct=list(dict.fromkeys(direct)))
+                return self.reply(201, public(job))
             job = add_job(body["url"], body["format"], confirmed=body.get("list") is True,
                           pick=sorted(set(pick)) if pick else None, quality=quality)
             return self.reply(201, public(job))

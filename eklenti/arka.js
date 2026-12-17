@@ -51,7 +51,8 @@ async function handle(message, tab) {
       await refreshYoutube(message.url, tab);
       const result = await call('/api/jobs', { url: message.url, format: message.format, list: message.list === true,
         ...(Array.isArray(message.pick) ? { pick: message.pick } : {}),
-        ...(Number.isInteger(message.quality) ? { quality: message.quality } : {}) });
+        ...(Number.isInteger(message.quality) ? { quality: message.quality } : {}),
+        ...(Array.isArray(message.files) ? { files: message.files, title: String(message.title || '') } : {}) });
       return result.ok ? { ok: true, id: result.data.id } : result;
     }
     case 'status': {

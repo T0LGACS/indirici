@@ -100,6 +100,8 @@ const Kutu = (() => {
       border-radius: 50%; box-sizing: border-box; border: 2px solid #fff; background: rgba(0,0,0,.35); color: #fff;
       font: 700 12px/1 sans-serif; }
     .tile[aria-pressed="true"] .mark { background: #0095f6; border-color: #0095f6; }
+    .filters { display: flex; flex-wrap: wrap; gap: 0 4px; }
+    .tile[hidden] { display: none; }
     .tile .badge { position: absolute; left: 6px; bottom: 6px; width: 18px; height: 18px; color: #fff;
       filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
     .tile:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
@@ -215,6 +217,8 @@ const Kutu = (() => {
         ...(isListPage ? [] : [make('hr')]),
         item('list', 'Listeden video seç', () => pickFromList(list, 'mp4'), 'MP4'),
         item('list', 'Listeden ses seç', () => pickFromList(list, 'mp3'), 'MP3')] : []),
+      make('hr'),
+      item('photo', 'Sayfadaki medyayı topla', pickPage),
       // Hata beklemeden hesabı vermek (gizli/üyelere özel içerik); onaylanınca bu sitede hep hesapla iner
       ...(cookieSite(url) ? [make('hr'), item('account', 'Hesabımı kullan', () => risks(cookieSite(url),
         () => say(`Hesabın verildi. Bundan sonra ${cookieSite(url)} indirmeleri hesabınla yapılır; sitede çerezini silebilirsin.`)))] : []),
@@ -346,6 +350,92 @@ const Kutu = (() => {
     update();
     show(
       make('label', { className: 'check' }, every, make('span', { textContent: `Hepsi (${tiles.length})` })),
+      make('div', { className: 'grid' }, ...tiles),
+      make('div', { className: 'actions' }, cancel, go));
+  }
+
+  // Sayfadaki fotoğraf, video ve ses dosyaları (DownThemAll gibi). blob: ile akan videoların
+  // tek bir dosya adresi yok, onlar toplanamaz; onlar için İndir (yt-dlp) var.
+  const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv)$/i, AUDIO_EXT = /\.(mp3|m4a|ogg|opus|wav|flac)$/i;
+  const PHOTO_EXT = /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i;
+  function collect() {
+    const found = new Map();
+    const add = (url, kind, thumb, w = 0, h = 0) => {
+      try { url = new URL(url, location.href).href; } catch { return; }
+      if (!/^https?:/.test(url)) return;
+      const old = found.get(url);
+      if (!old || w * h > old.w * old.h) found.set(url, { url, kind, thumb: thumb || old?.thumb || '', w, h });
+    };
+    const biggest = img => {  // srcset'teki en büyük boy
+      let best = img.currentSrc || img.src, size = 0;
+      for (const part of (img.getAttribute('srcset') || '').split(/,\s+/)) {
+        const [u, d] = part.trim().split(/\s+/);
+        if (u && parseFloat(d) > size) { size = parseFloat(d); best = u; }
+      }
+      return best;
+    };
+    for (const img of document.images) if (img.currentSrc || img.src)
+      add(biggest(img), 'photo', img.currentSrc || img.src, img.naturalWidth, img.naturalHeight);
+    for (const m of document.querySelectorAll('video, audio'))
+      for (const src of [m.currentSrc, m.src, ...[...m.querySelectorAll('source')].map(s => s.src)])
+        if (src) add(src, m.tagName === 'VIDEO' ? 'video' : 'audio', m.poster, m.videoWidth, m.videoHeight);
+    for (const a of document.querySelectorAll('a[href]')) {
+      const kind = VIDEO_EXT.test(a.pathname) ? 'video' : AUDIO_EXT.test(a.pathname) ? 'audio' : PHOTO_EXT.test(a.pathname) ? 'photo' : null;
+      if (kind) add(a.href, kind, kind === 'photo' ? a.href : '');
+    }
+    return [...found.values()];
+  }
+
+  function pickPage() {
+    const media = collect();
+    if (!media.length) return say('Bu sayfada indirilebilir fotoğraf ya da video dosyası bulunamadı. Video akış olarak geliyorsa İndir\'i dene.');
+    const small = m => m.kind === 'photo' && m.w && m.h && (m.w < 100 || m.h < 100);  // ikon, logo
+    const tiles = media.map(m => {
+      const tile = make('button', { type: 'button', className: 'tile', title: `${m.url.split(/[?#]/)[0].split('/').pop() || m.url}${m.w ? ` (${m.w}x${m.h})` : ''}` });
+      tile.setAttribute('aria-pressed', String(!small(m)));
+      if (m.thumb) tile.append(make('img', { src: m.thumb, alt: '', loading: 'lazy' }));
+      else tile.append(icon(m.kind === 'audio' ? 'audio' : 'video'));
+      if (m.kind !== 'photo' && m.thumb) { const b = icon('video'); b.classList.add('badge'); tile.append(b); }
+      tile.append(make('span', { className: 'mark' }));
+      tile.onclick = () => { tile.setAttribute('aria-pressed', String(tile.getAttribute('aria-pressed') !== 'true')); update(); };
+      return tile;
+    });
+    // Türe göre süzgeç; küçük resimler başta gizli
+    const groups = [['photo', 'Fotoğraf', m => m.kind === 'photo' && !small(m)], ['video', 'Video', m => m.kind === 'video'],
+      ['audio', 'Ses', m => m.kind === 'audio'], ['small', 'Küçük resim', small]]
+      .map(([key, label, test]) => ({ key, label, test, n: media.filter(test).length })).filter(g => g.n);
+    const shown = Object.fromEntries(groups.map(g => [g.key, g.key !== 'small']));
+    const filters = groups.map(g => {
+      const box = make('input', { type: 'checkbox', checked: shown[g.key] });
+      box.onchange = () => { shown[g.key] = box.checked; update(); };
+      return make('label', { className: 'check' }, box, make('span', { textContent: `${g.label} (${g.n})` }));
+    });
+    const visible = i => groups.some(g => shown[g.key] && g.test(media[i]));
+    const chosen = () => media.filter((m, i) => visible(i) && tiles[i].getAttribute('aria-pressed') === 'true').map(m => m.url);
+    const every = make('input', { type: 'checkbox' });
+    const go = make('button', { type: 'button', className: 'pill' });
+    const update = () => {
+      const n = chosen().length, seen = tiles.filter((t, i) => visible(i)).length;
+      tiles.forEach((t, i) => { t.hidden = !visible(i); t.querySelector('.mark').textContent = t.getAttribute('aria-pressed') === 'true' ? '✓' : ''; });
+      every.checked = n > 0 && n === seen;
+      every.indeterminate = n > 0 && n < seen;
+      go.textContent = `İndir (${Math.min(n, 300)})`;
+      go.disabled = n === 0;
+    };
+    every.onchange = () => { tiles.forEach((t, i) => { if (visible(i)) t.setAttribute('aria-pressed', String(every.checked)); }); update(); };
+    go.onclick = async () => {
+      const files = chosen().slice(0, 300), current = session();
+      say('Gönderiliyor...');
+      const sent = await ask({ type: 'job', url: location.href, format: 'mp4', files, title: document.title });
+      if (!current()) return;
+      if (!sent.ok) return say(sent.error);
+      started(current, `${files.length} dosya "${document.title || location.hostname}" klasörüne iniyor. `);
+    };
+    const cancel = make('button', { type: 'button', className: 'pill quiet', textContent: 'Vazgeç', onclick: hide });
+    update();
+    show(
+      make('div', { className: 'filters' }, ...filters),
+      make('label', { className: 'check' }, every, make('span', { textContent: 'Görünenlerin hepsi' })),
       make('div', { className: 'grid' }, ...tiles),
       make('div', { className: 'actions' }, cancel, go));
   }

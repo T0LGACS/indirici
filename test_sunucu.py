@@ -129,3 +129,13 @@ print("liste kalite tamam")
 assert sunucu.image_link("https://scontent.cdninstagram.com/v/a/b/123_n.jpg?stp=x") and sunucu.image_link("https://pbs.twimg.com/media/ABC?format=jpg")
 assert not sunucu.image_link("https://www.youtube.com/watch?v=x") and not sunucu.image_link("https://www.facebook.com/photo/?fbid=1")
 print("resim linki tamam")
+
+# Sayfadan toplanan dosyalar: ad adresten, çakışınca sayı
+import tempfile as _tf
+with _tf.TemporaryDirectory() as d:
+    used = set()
+    a = sunucu.file_name("https://x.com/img/kedi%20foto.JPG?w=1", d, used)
+    b = sunucu.file_name("https://y.com/a/kedi%20foto.jpg", d, used)
+    c = sunucu.file_name("https://y.com/", d, used)
+    assert (a.name, b.name, c.name) == ("kedi foto.jpg", "kedi foto (2).jpg", "dosya.bin"), (a.name, b.name, c.name)
+print("dosya adi tamam")

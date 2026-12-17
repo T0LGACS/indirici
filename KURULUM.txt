@@ -138,6 +138,15 @@ Hata beklemeden de verebilirsin: bu sitelerde eklenti menüsünün altında
 "Hesabımı kullan" var. Aynı riskleri gösterir; onaylarsan o sitede bundan
 sonraki indirmeler hesabınla yapılır.
 
+SAYFADAKİ MEDYAYI TOPLA
+Eklenti menüsündeki "Sayfadaki medyayı topla" o sayfadaki bütün fotoğrafları,
+video dosyalarını ve sesleri önizlemeli listeler (DownThemAll gibi).
+Fotoğraf / Video / Ses / Küçük resim kutularıyla süz, istediklerini işaretle,
+"İndir"e bas. Dosyalar video-indir içinde sayfanın adıyla açılan klasöre iner
+(tek seferde en fazla 300). Sınırlar: parça parça akan videoların (blob:)
+dosya adresi yoktur, onlar listeye gelmez; onlar için İndir'i kullan.
+Bazı siteler dosyalarını dışarıdan indirtmez, o dosyalar atlanır.
+
 Bilmen gerekenler:
   - Çerezler hesabının açık oturumudur; "cerezler" klasöründe durur.
     Kimseye gönderme; bu klasörü birine verirken "cerezler"i sil.

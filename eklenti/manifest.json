@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "İndirici",
-  "version": "1.15.1",
+  "version": "1.16",
   "description": "Video sayfalarında indirme kutusu gösterir; indirmeyi bilgisayardaki İndirici sitesi yapar.",
   "host_permissions": [
     "http://localhost:8765/*",
