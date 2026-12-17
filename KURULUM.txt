@@ -134,6 +134,10 @@ indirmeyi tekrar dener. Sadece o sitenin çerezleri alınır.
 çerezleri tarayıcıda sık yenilendiği için eklenti her YouTube indirmesinden önce
 tazesini verir. Üyelere özel videolar için o kanala üye olman gerekir.)
 
+Hata beklemeden de verebilirsin: bu sitelerde eklenti menüsünün altında
+"Hesabımı kullan" var. Aynı riskleri gösterir; onaylarsan o sitede bundan
+sonraki indirmeler hesabınla yapılır.
+
 Bilmen gerekenler:
   - Çerezler hesabının açık oturumudur; "cerezler" klasöründe durur.
     Kimseye gönderme; bu klasörü birine verirken "cerezler"i sil.

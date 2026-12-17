@@ -25,7 +25,18 @@ const Kutu = (() => {
     hide: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2M6.3 7.6A17 17 0 0 0 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1',
     down: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14',
     quality: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+    account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c0-3.5 3.6-6 8-6s8 2.5 8 6',
   };
+  // Hesap çerezi verilebilen siteler (sunucu.py COOKIE_SITES ve SITE_ALIASES ile aynı)
+  const COOKIE_SITES = ['facebook.com', 'instagram.com', 'tiktok.com', 'x.com', 'twitch.tv', 'kick.com', 'reddit.com', 'vimeo.com', 'youtube.com'];
+  const ALIASES = { 'fb.watch': 'facebook.com', 'twitter.com': 'x.com', 'redd.it': 'reddit.com', 'youtu.be': 'youtube.com' };
+  function cookieSite(url) {
+    let host = '';
+    try { host = new URL(url).hostname; } catch {}
+    for (const [domain, site] of [...Object.entries(ALIASES), ...COOKIE_SITES.map(s => [s, s])])
+      if (host === domain || host.endsWith('.' + domain)) return site;
+    return null;
+  }
   function icon(name) {
     const svg = document.createElementNS(SVG, 'svg');
     for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2,
@@ -204,6 +215,9 @@ const Kutu = (() => {
         ...(isListPage ? [] : [make('hr')]),
         item('list', 'Listeden video seç', () => pickFromList(list, 'mp4'), 'MP4'),
         item('list', 'Listeden ses seç', () => pickFromList(list, 'mp3'), 'MP3')] : []),
+      // Hata beklemeden hesabı vermek (gizli/üyelere özel içerik); onaylanınca bu sitede hep hesapla iner
+      ...(cookieSite(url) ? [make('hr'), item('account', 'Hesabımı kullan', () => risks(cookieSite(url),
+        () => say(`Hesabın verildi. Bundan sonra ${cookieSite(url)} indirmeleri hesabınla yapılır; sitede çerezini silebilirsin.`)))] : []),
       ...(button === fab ? [make('hr'), item('hide', 'Bu sayfada gizle', () => { dismissed.add(url); setFab(null); })] : []),
     ];
     show(...items);
